@@ -23,7 +23,7 @@ export default function ScanProgress({ domain, currentStep, progress }) {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <span className="status-badge status-sample">
             <span className="status-dot" aria-hidden="true" />
-            Live scan · Sample v1 engine
+            Live scan · Real-time checks
           </span>
           <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--accent)' }}>{progress}%</span>
         </div>
@@ -32,7 +32,7 @@ export default function ScanProgress({ domain, currentStep, progress }) {
           Testing {domain}
         </h1>
         <p style={{ margin: 0, color: 'var(--text-slate)', fontSize: '0.94rem' }}>
-          Checking speed, SEO, security, accessibility, and traffic estimates…
+          Checking live TTFB, HTML/SEO, SSL certificate, security headers, accessibility, and traffic rank…
         </p>
 
         <div

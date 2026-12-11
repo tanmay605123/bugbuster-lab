@@ -22,7 +22,7 @@ const CATEGORY_CHARTS = [
   { key: 'seo', label: 'SEO' },
   { key: 'security', label: 'Security' },
   { key: 'accessibility', label: 'Accessibility' },
-  { key: 'traffic', label: 'Traffic (Sample Estimate)' },
+  { key: 'traffic', label: 'Traffic & Visibility' },
 ];
 
 /**
@@ -99,7 +99,7 @@ export default function ComparePanel({ initialDomains = ['google.com', 'wikipedi
           <div>
             <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Enter 2 to 5 websites</h2>
             <p style={{ margin: '4px 0 0', fontSize: '0.88rem', color: 'var(--text-slate)' }}>
-              Sample data comparison across speed, SEO, security, accessibility, and traffic.
+              Real-time live comparison across speed, SEO, security, accessibility, and traffic rank.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -164,9 +164,9 @@ export default function ComparePanel({ initialDomains = ['google.com', 'wikipedi
         <div style={{ marginTop: 28 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
             <h2 style={{ margin: 0, fontSize: '1.3rem' }}>Overall score cards</h2>
-            <span className="status-badge status-sample">
+            <span className="status-badge status-pass">
               <span className="status-dot" aria-hidden="true" />
-              Sample data
+              Live results
             </span>
           </div>
 
@@ -189,7 +189,7 @@ export default function ComparePanel({ initialDomains = ['google.com', 'wikipedi
                 labels: results.map((r) => r.domain),
                 datasets: [
                   {
-                    label: `${cat.label} (Sample data)`,
+                    label: `${cat.label} score`,
                     data: results.map((r) => r.categoryScores[cat.key]),
                     backgroundColor: results.map((_, idx) => SITE_COLORS[idx % SITE_COLORS.length]),
                     borderRadius: 8,
@@ -216,7 +216,7 @@ export default function ComparePanel({ initialDomains = ['google.com', 'wikipedi
                 <div key={cat.key} className="card" style={{ padding: 20 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                     <h3 style={{ margin: 0, fontSize: '1.05rem' }}>{cat.label}</h3>
-                    <span className="pill-tag">Sample data</span>
+                    <span className="pill-tag">Live data</span>
                   </div>
                   <div style={{ height: 220 }}>
                     <Bar data={chartData} options={options} />

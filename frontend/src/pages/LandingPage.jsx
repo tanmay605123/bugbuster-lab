@@ -46,7 +46,7 @@ const FEATURE_CARDS = [
   {
     id: 'traffic',
     title: 'Traffic',
-    desc: 'Review estimated monthly visits, channel mix, top landing pages, and top visitor countries.',
+    desc: 'Inspect live Tranco global popularity rank, installed analytics tags, and organic/social readiness.',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="M4 20V14M10 20V8M16 20V11M22 20V4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -98,13 +98,13 @@ const SHOWCASE_TOOLS = {
   },
   traffic: {
     label: 'Traffic',
-    title: 'See where visitors come from at a glance',
+    title: 'See real global rank & analytics readiness',
     description:
-      'Get directional monthly traffic estimates, channel sources, top pages, and leading countries — always clearly labeled as estimates.',
+      'Every scan queries the live Tranco Top-1M ranking and checks your HTML for active analytics scripts, indexability, sitemap, and social share cards.',
     checklist: [
-      'Estimated monthly visits and organic vs. direct share',
-      'Top performing landing pages and traffic share',
-      'Top visitor countries with sample-estimate labels',
+      'Real-time Tranco Top-1M global popularity rank lookup',
+      'Detection of GA4, GTM, Plausible, Cloudflare Analytics & more',
+      'Live organic indexability, sitemap, and Open Graph checks',
     ],
   },
 };
@@ -233,14 +233,14 @@ export default function LandingPage() {
 
         <div className="try-row">
           <span>Try:</span>
-          {TRY_DOMAINS.map((sample) => (
+          {TRY_DOMAINS.map((preset) => (
             <button
-              key={sample}
+              key={preset}
               type="button"
               className="try-chip"
-              onClick={() => handleTryDomain(sample)}
+              onClick={() => handleTryDomain(preset)}
             >
-              {sample}
+              {preset}
             </button>
           ))}
         </div>

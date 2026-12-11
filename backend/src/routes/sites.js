@@ -48,7 +48,7 @@ router.get('/', requireAuth, (req, res) => {
 
 /**
  * POST /api/sites
- * Saves a domain to the logged-in user's monitored sites list.
+ * Saves a domain to the logged-in user's monitored sites list using a live scan.
  */
 router.post('/', requireAuth, async (req, res) => {
   const check = normalizeAndValidateDomain(req.body?.domain);
@@ -56,7 +56,31 @@ router.post('/', requireAuth, async (req, res) => {
     return res.status(400).json({ error: check.error });
   }
 
-  const scanResult = await runWebsiteScan(check.domain);
+  let scanResult;
+  try {
+    scanResult = await runWebsiteScan(check.domain);
+  } catch (scanErr) {
+    return res.status(422).json({
+      error: scanErr?.message || `Could not reach ${check.domain}.`,
+    });
+  }
+
+  const uptimeStatus = scanResult.httpStatus >= 500 ? 'down' : 'up';
+  const shareToken = crypto.randomBytes(8).toString('hex');
+
+  db.prepare(
+    `INSERT INTO reports (user_id, share_token, domain, overall_score, category_scores, issues, metrics, is_sample)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0)`
+  ).run(
+    req.user.id,
+    shareToken,
+    scanResult.domain,
+    scanResult.overallScore,
+    JSON.stringify(scanResult.categoryScores),
+    JSON.stringify(scanResult.issues),
+    JSON.stringify(scanResult.metrics)
+  );
+
   const existing = db
     .prepare('SELECT id, score_history FROM saved_sites WHERE user_id = ? AND domain = ?')
     .get(req.user.id, check.domain);
@@ -65,38 +89,38 @@ router.post('/', requireAuth, async (req, res) => {
     const history = JSON.parse(existing.score_history || '[]');
     const updatedHistory = [...history, scanResult.overallScore].slice(-8);
     db.prepare(
-      `UPDATE saved_sites SET latest_score = ?, score_history = ?, last_tested_at = datetime('now') WHERE id = ?`
-    ).run(scanResult.overallScore, JSON.stringify(updatedHistory), existing.id);
+      `UPDATE saved_sites SET latest_score = ?, uptime_status = ?, score_history = ?, last_tested_at = datetime('now') WHERE id = ?`
+    ).run(scanResult.overallScore, uptimeStatus, JSON.stringify(updatedHistory), existing.id);
 
     return res.json({
       id: existing.id,
       domain: check.domain,
       latestScore: scanResult.overallScore,
-      uptimeStatus: 'up',
+      uptimeStatus,
       scoreHistory: updatedHistory,
     });
   }
 
-  const history = [76, 79, scanResult.overallScore];
+  const history = [scanResult.overallScore];
   const insert = db
     .prepare(
       `INSERT INTO saved_sites (user_id, domain, latest_score, uptime_status, score_history)
-       VALUES (?, ?, ?, 'up', ?)`
+       VALUES (?, ?, ?, ?, ?)`
     )
-    .run(req.user.id, check.domain, scanResult.overallScore, JSON.stringify(history));
+    .run(req.user.id, check.domain, scanResult.overallScore, uptimeStatus, JSON.stringify(history));
 
   return res.status(201).json({
     id: insert.lastInsertRowid,
     domain: check.domain,
     latestScore: scanResult.overallScore,
-    uptimeStatus: 'up',
+    uptimeStatus,
     scoreHistory: history,
   });
 });
 
 /**
  * POST /api/sites/:id/retest
- * Runs a fresh scan for a saved site, stores a new report, and updates site score history.
+ * Runs a fresh live scan for a saved site, stores a new report, and updates site score history.
  */
 router.post('/:id/retest', requireAuth, async (req, res) => {
   const site = db
@@ -107,13 +131,22 @@ router.post('/:id/retest', requireAuth, async (req, res) => {
     return res.status(404).json({ error: 'Saved site not found.' });
   }
 
-  const scanResult = await runWebsiteScan(site.domain);
+  let scanResult;
+  try {
+    scanResult = await runWebsiteScan(site.domain);
+  } catch (scanErr) {
+    return res.status(422).json({
+      error: scanErr?.message || `Could not reach ${site.domain}.`,
+    });
+  }
+
+  const uptimeStatus = scanResult.httpStatus >= 500 ? 'down' : 'up';
   const shareToken = crypto.randomBytes(8).toString('hex');
 
   const reportInsert = db
     .prepare(
       `INSERT INTO reports (user_id, share_token, domain, overall_score, category_scores, issues, metrics, is_sample)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0)`
     )
     .run(
       req.user.id,
@@ -122,21 +155,20 @@ router.post('/:id/retest', requireAuth, async (req, res) => {
       scanResult.overallScore,
       JSON.stringify(scanResult.categoryScores),
       JSON.stringify(scanResult.issues),
-      JSON.stringify(scanResult.metrics),
-      scanResult.isSample ? 1 : 0
+      JSON.stringify(scanResult.metrics)
     );
 
   const history = [...JSON.parse(site.score_history || '[]'), scanResult.overallScore].slice(-8);
   db.prepare(
-    `UPDATE saved_sites SET latest_score = ?, score_history = ?, last_tested_at = datetime('now') WHERE id = ?`
-  ).run(scanResult.overallScore, JSON.stringify(history), site.id);
+    `UPDATE saved_sites SET latest_score = ?, uptime_status = ?, score_history = ?, last_tested_at = datetime('now') WHERE id = ?`
+  ).run(scanResult.overallScore, uptimeStatus, JSON.stringify(history), site.id);
 
   return res.json({
     site: {
       id: site.id,
       domain: site.domain,
       latestScore: scanResult.overallScore,
-      uptimeStatus: site.uptime_status,
+      uptimeStatus,
       scoreHistory: history,
     },
     report: {

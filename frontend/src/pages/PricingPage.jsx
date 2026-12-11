@@ -10,7 +10,7 @@ const PLANS = [
       '3 checks per day',
       'Speed, SEO, Security & Accessibility',
       'Plain-language fix instructions',
-      'Sample traffic overview',
+      'Live global rank & analytics check',
     ],
     ctaLabel: 'Start for free',
     ctaTo: '/',

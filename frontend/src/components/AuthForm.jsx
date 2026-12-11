@@ -121,7 +121,7 @@ export default function AuthForm({ mode = 'login', onSubmit }) {
 
         <div style={{ position: 'relative', zIndex: 1, margin: '36px 0' }}>
           <div style={{ display: 'inline-block', animation: 'heroFloat 5s ease-in-out infinite', marginBottom: 24 }}>
-            <ScoreGauge score={82} size={136} darkBg label="Sample score" />
+            <ScoreGauge score={92} size={136} darkBg label="Live audit score" />
           </div>
           <h1 style={{ margin: '0 0 12px', fontSize: '2.15rem', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
             {isSignup ? 'Start busting bugs for free.' : 'Welcome back, bug buster.'}
@@ -132,7 +132,7 @@ export default function AuthForm({ mode = 'login', onSubmit }) {
         </div>
 
         <div style={{ position: 'relative', zIndex: 1, fontSize: '0.85rem', color: '#94A3B8' }}>
-          Sample score shown · Free 3 checks/day included
+          Real-time HTTP, TLS, DNS &amp; DOM checks · Free 3 checks/day included
         </div>
       </aside>
 

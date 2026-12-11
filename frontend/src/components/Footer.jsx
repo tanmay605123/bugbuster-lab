@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 
 /**
- * Shared site footer with quick links and clear Version 1 sample data notice.
+ * Shared site footer with quick links and real-time scan overview.
  */
 export default function Footer() {
   return (
@@ -22,7 +22,7 @@ export default function Footer() {
             <span>BugBuster Lab</span>
           </div>
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-slate)' }}>
-            Plain-language speed, SEO, security, accessibility &amp; traffic diagnostics. Version 1 uses labeled sample data.
+            Real-time speed, SEO, SSL/security, accessibility &amp; global traffic rank diagnostics with plain-language fixes.
           </p>
         </div>
 

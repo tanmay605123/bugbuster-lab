@@ -9,9 +9,9 @@ const FAQ_ITEMS = [
   },
   {
     id: 'traffic-accuracy',
-    question: 'How accurate are the traffic numbers?',
+    question: 'How accurate are the traffic & popularity results?',
     answer:
-      'Version 1 uses clearly labeled sample traffic estimates so you can see how channel breakdowns, top pages, and country insights look. In production, third-party traffic intelligence APIs provide directional estimates alongside your own analytics.',
+      'Every scan queries the live Tranco Top-1M global domain ranking API and inspects your HTML for active analytics scripts plus organic/social readiness signals. Private monthly visit counts require your own Google Analytics or Search Console access, so we never invent estimates.',
   },
   {
     id: 'no-install',

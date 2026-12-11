@@ -1,74 +1,151 @@
+import { fetchWithTimeout } from '../utils/fetcher.js';
+
+const ANALYTICS_PATTERNS = [
+  { name: 'Google Analytics (GA4)', regex: /googletagmanager\.com\/gtag\/js|gtag\(['"]config['"]/i },
+  { name: 'Google Tag Manager', regex: /googletagmanager\.com\/gtm\.js|GTM-[A-Z0-9]+/i },
+  { name: 'Plausible Analytics', regex: /plausible\.io\/js\//i },
+  { name: 'Cloudflare Web Analytics', regex: /static\.cloudflareinsights\.com/i },
+  { name: 'Fathom Analytics', regex: /usefathom\.com\/script\.js/i },
+  { name: 'PostHog', regex: /posthog\.com|app\.posthog\.com/i },
+  { name: 'Mixpanel', regex: /cdn\.mxpnl\.com|mixpanel\.init/i },
+  { name: 'Umami', regex: /umami\.is|data-website-id=/i },
+  { name: 'Microsoft Clarity', regex: /clarity\.ms\/tag\//i },
+];
+
+async function fetchTrancoRank(domain) {
+  try {
+    const res = await fetchWithTimeout(
+      `https://tranco-list.eu/api/ranks/domain/${encodeURIComponent(domain)}`,
+      {},
+      3500
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const latest = Array.isArray(data?.ranks) && data.ranks.length > 0 ? data.ranks[0] : null;
+    if (latest && typeof latest.rank === 'number') {
+      return { rank: latest.rank, date: latest.date };
+    }
+  } catch {
+    // Ignore Tranco timeout/network failure cleanly
+  }
+  return null;
+}
+
 /**
- * Traffic Check Module
- *
- * PLUG-IN POINT FOR REAL CHECKS (Version 2+):
- * Connect a third-party traffic intelligence API (e.g., Similarweb, Semrush,
- * DataForSEO, or Cloudflare Radar) using your API key to fetch real monthly
- * visit estimates, channel mix, top landing pages, and geographic breakdown.
- * Keep all traffic numbers clearly labeled as estimates.
+ * Live Traffic & Popularity Check Module.
+ * Queries the real-time Tranco Global Top-1M Domain Ranking API, inspects the live HTML
+ * for installed analytics trackers, and evaluates organic/social traffic readiness.
+ * Never fabricates synthetic monthly visit counts.
  */
+export async function runTrafficCheck(snapshot, seoResult) {
+  const { domain, html, $ } = snapshot;
 
-export async function runTrafficCheck(domain, options = {}) {
-  const { scoreOverride } = options;
-  const score = typeof scoreOverride === 'number' ? scoreOverride : 79;
+  const tranco = await fetchTrancoRank(domain);
+  const detectedTrackers = ANALYTICS_PATTERNS.filter((p) => p.regex.test(html)).map((p) => p.name);
 
-  const metrics = {
-    isSample: true,
-    isEstimate: true,
-    monthlyVisits: '48,200',
-    monthlyVisitsRaw: 48200,
-    sources: [
-      { label: 'Organic Search', percent: 54 },
-      { label: 'Direct', percent: 26 },
-      { label: 'Referral', percent: 12 },
-      { label: 'Social', percent: 8 },
-    ],
-    topPages: [
-      { path: '/', share: '42%' },
-      { path: '/features', share: '21%' },
-      { path: '/pricing', share: '16%' },
-      { path: '/blog/speed-guide', share: '11%' },
-    ],
-    topCountries: [
-      { country: 'United States', share: '44%' },
-      { country: 'United Kingdom', share: '16%' },
-      { country: 'India', share: '14%' },
-      { country: 'Germany', share: '9%' },
-    ],
-  };
+  const robotsMeta = ($('meta[name="robots"]').attr('content') || '').toLowerCase();
+  const isIndexable = !robotsMeta.includes('noindex');
+  const sitemapFound = Boolean(seoResult?.metrics?.sitemapFound);
+  const ogComplete = Boolean(seoResult?.metrics?.openGraphComplete);
 
-  const issues = [
-    {
-      id: 'traffic-monthly-estimate',
+  let score = 68;
+  if (tranco) {
+    if (tranco.rank <= 1000) score += 28;
+    else if (tranco.rank <= 25000) score += 22;
+    else if (tranco.rank <= 250000) score += 16;
+    else score += 10;
+  }
+  if (detectedTrackers.length > 0) score += 4;
+  if (isIndexable && sitemapFound) score += 4;
+  if (ogComplete) score += 3;
+  score = Math.max(25, Math.min(100, score));
+
+  const issues = [];
+
+  if (tranco) {
+    issues.push({
+      id: 'traffic-global-rank',
       category: 'traffic',
-      title: 'Estimated 48,200 monthly visits (Sample estimate)',
-      status: 'sample',
-      explanation: `Sample data estimates ~48,200 monthly visits to ${domain}, with 54% arriving from organic search and 26% direct. Actual analytics may differ until connected to a live traffic provider.`,
+      title: `Global popularity rank #${tranco.rank.toLocaleString()} (Tranco Top 1M)`,
+      status: 'pass',
+      explanation: `Real-time lookup in the Tranco global web ranking (${tranco.date}) places ${domain} at rank #${tranco.rank.toLocaleString()} worldwide among the top 1,000,000 domains.`,
       howToFix:
-        'Compare these estimates against your Google Analytics or Search Console data, and expand high-intent landing pages like /features and /pricing to capture more organic demand.',
+        'Connect your Google Analytics 4 or Search Console property to inspect exact first-party visitor counts, acquisition channels, and top landing pages.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  } else {
+    issues.push({
+      id: 'traffic-global-rank',
+      category: 'traffic',
+      title: 'Outside Tranco Global Top 1M traffic rank',
+      status: 'warning',
+      explanation: `${domain} is not currently listed in the Tranco Top 1,000,000 global popularity index (many newer, regional, or B2B websites sit outside the top 1M). Exact private visit counts require your own analytics.`,
+      howToFix:
+        'Focus on high-intent organic search landing pages, publish helpful guides listed in your XML sitemap, and build authoritative backlinks to grow search visibility.',
       impact: 'Medium',
       effort: 'Medium',
-    },
-    {
-      id: 'traffic-channel-diversity',
+    });
+  }
+
+  if (detectedTrackers.length > 0) {
+    issues.push({
+      id: 'traffic-analytics-tags',
       category: 'traffic',
-      title: 'Social & referral channels make up 20% of estimated visits',
-      status: 'sample',
-      explanation:
-        'Sample data shows heavy reliance on search (54%), while referral (12%) and social (8%) represent smaller shares across top markets (US 44%, UK 16%, India 14%).',
+      title: `Analytics detected: ${detectedTrackers.join(', ')}`,
+      status: 'pass',
+      explanation: `Found active visitor measurement script(s) in the page HTML: ${detectedTrackers.join(', ')}.`,
       howToFix:
-        'Publish shareable benchmarks or free tools, add clean Open Graph previews, and build partner backlinks so traffic is less vulnerable to search algorithm shifts.',
+        'Verify conversion goals and UTM campaign parameters are configured inside your analytics dashboard.',
       impact: 'Low',
-      effort: 'Medium',
-    },
-  ];
+      effort: 'Low',
+    });
+  } else {
+    issues.push({
+      id: 'traffic-analytics-tags',
+      category: 'traffic',
+      title: 'No client-side web analytics tag detected in HTML',
+      status: 'warning',
+      explanation: `No common analytics script (Google Analytics, Plausible, Cloudflare Web Analytics, PostHog, etc.) was detected in ${domain}’s initial HTML. You may be using server-side analytics or missing visitor tracking.`,
+      howToFix:
+        'If you do not already track visits server-side, install privacy-friendly analytics (Plausible, Cloudflare Web Analytics, or GA4) to measure real traffic sources and top pages.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  issues.push({
+    id: 'traffic-acquisition-readiness',
+    category: 'traffic',
+    title:
+      isIndexable && sitemapFound && ogComplete
+        ? 'Organic & social traffic signals ready'
+        : 'Organic or social sharing traffic signals incomplete',
+    status: isIndexable && sitemapFound && ogComplete ? 'pass' : 'warning',
+    explanation: `Real-time check: Indexable (${isIndexable ? 'Yes' : 'Blocked by noindex'}), XML Sitemap (${sitemapFound ? 'Found' : 'Missing'}), Open Graph social cards (${ogComplete ? 'Complete' : 'Incomplete'}).`,
+    howToFix:
+      'Ensure indexability is open, keep /sitemap.xml active in Google Search Console, and complete Open Graph tags so shared links convert well on social channels.',
+    impact: 'Medium',
+    effort: 'Low',
+  });
+
+  const note = tranco
+    ? `Global rank #${tranco.rank.toLocaleString()} (Tranco) · ${detectedTrackers.length > 0 ? detectedTrackers[0] : 'No client analytics tag detected'}.`
+    : `Not in Tranco Top 1M · ${detectedTrackers.length > 0 ? detectedTrackers[0] : 'No analytics script detected in HTML'}.`;
 
   return {
     category: 'traffic',
     label: 'Traffic',
     score,
-    note: 'Estimated ~48,200 monthly visits (sample estimate, 54% organic search).',
-    metrics,
+    note,
+    metrics: {
+      globalRank: tranco ? `#${tranco.rank.toLocaleString()}` : 'Not in Top 1M',
+      globalRankDate: tranco?.date || null,
+      detectedTrackers,
+      indexable: isIndexable,
+      sitemapFound,
+      socialCardsReady: ogComplete,
+    },
     issues,
   };
 }

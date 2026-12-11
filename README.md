@@ -1,8 +1,8 @@
 # BugBuster Lab
 
-**BugBuster Lab** is a responsive website tester that scans any web address across **Speed, SEO, Security, Accessibility, and Traffic**, explains each finding in plain language, and always tells the user how to fix it.
+**BugBuster Lab** is a responsive, real-time website tester that scans any live web address across **Speed, SEO, Security, Accessibility, and Traffic Rank**, explains every finding in plain language, and always tells the user how to fix it.
 
-Version 1 uses realistic, clearly labeled **Sample data** structured behind modular check engines so live checks plug in cleanly without changing the API or UI contracts.
+It inspects live HTTP responses, server TTFB, HTML assets, DOM accessibility, `robots.txt`, `/sitemap.xml`, broken links, live TLS/SSL certificates (`node:tls`), DNS/SPF/DMARC records (`node:dns`), and Tranco Top-1M popularity rankings.
 
 ---
 

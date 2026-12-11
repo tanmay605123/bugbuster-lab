@@ -1,6 +1,6 @@
 /**
- * Animated inline-SVG browser illustration showing a sample score gauge,
- * growing category bars, and a pass/warning/fail checklist.
+ * Animated inline-SVG browser illustration previewing a live website scan,
+ * category bars, and pass/warning/fail checklist.
  * Zero external image dependencies.
  */
 export default function HeroIllustration() {
@@ -32,7 +32,7 @@ export default function HeroIllustration() {
         {/* Address bar */}
         <rect x="190" y="10" width="380" height="24" rx="12" fill="#1E293B" />
         <text x="380" y="26" textAnchor="middle" fill="#CBD5E1" fontSize="11" fontFamily="Inter, sans-serif">
-          bugbuster.lab/report/example.com · Sample data
+          bugbuster.lab/report/example.com · Live audit
         </text>
 
         {/* Left panel: Score gauge */}
@@ -58,7 +58,7 @@ export default function HeroIllustration() {
           82
         </text>
         <text x="129" y="196" textAnchor="middle" fill="#15803D" fontSize="11" fontWeight="700" fontFamily="Inter, sans-serif">
-          Good · Sample
+          Good · Live
         </text>
 
         <rect x="52" y="252" width="154" height="36" rx="10" fill="#EEF2FF" />

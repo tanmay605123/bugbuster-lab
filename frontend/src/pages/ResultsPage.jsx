@@ -19,7 +19,7 @@ const DASHBOARD_TABS = [
 /**
  * Page 3: Results Dashboard.
  * Shows overall score gauge, 4 clickable category cards (Performance, SEO, Security, Traffic),
- * accessible tabs, sample metric summaries, and expandable "How to fix" issues.
+ * accessible tabs, real-time server/asset/rank metric snapshots, and expandable "How to fix" issues.
  */
 export default function ResultsPage() {
   const { token } = useParams();
@@ -82,7 +82,7 @@ export default function ResultsPage() {
     return (
       <div className="container section">
         <div className="card" style={{ padding: 28, textAlign: 'center' }}>
-          Loading scan results…
+          Loading live scan results…
         </div>
       </div>
     );
@@ -119,9 +119,9 @@ export default function ResultsPage() {
           <ScoreGauge score={report.overallScore} size={120} label="Overall score" />
           <div>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <span className="status-badge status-sample">
+              <span className="status-badge status-pass">
                 <span className="status-dot" aria-hidden="true" />
-                Sample data
+                Live scan
               </span>
               <span className="pill-tag">Accessibility: {scores.accessibility}/100</span>
             </div>
@@ -189,7 +189,6 @@ export default function ResultsPage() {
         <CategoryCard
           title="Traffic"
           score={scores.traffic}
-          isEstimate
           selected={activeTab === 'traffic'}
           onClick={() => setActiveTab('traffic')}
         />
@@ -204,90 +203,90 @@ export default function ResultsPage() {
       />
 
       <div id={`tabpanel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
-        {/* Performance CWV snapshot */}
+        {/* Real-time Performance telemetry */}
         {(activeTab === 'overview' || activeTab === 'performance') && perfMetrics && (
           <div className="card" style={{ padding: 20, marginBottom: 16 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-              <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Core Web Vitals &amp; Load Metrics</h2>
-              <span className="status-badge status-sample">
+              <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Live Server &amp; Asset Metrics</h2>
+              <span className="status-badge status-pass">
                 <span className="status-dot" aria-hidden="true" />
-                Sample data
+                Live measurement
               </span>
             </div>
             <div className="grid-4-stack">
               <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-subtle)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)' }}>Mobile LCP / INP / CLS</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)' }}>Server TTFB / Total Load</div>
                 <div style={{ fontWeight: 700, marginTop: 4 }}>
-                  {perfMetrics.mobile.lcp} · {perfMetrics.mobile.inp} · {perfMetrics.mobile.cls}
+                  {perfMetrics.ttfbMs} ms · {perfMetrics.totalLoadMs} ms
                 </div>
               </div>
               <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-subtle)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)' }}>Desktop LCP / INP / CLS</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)' }}>HTML Size &amp; Compression</div>
                 <div style={{ fontWeight: 700, marginTop: 4 }}>
-                  {perfMetrics.desktop.lcp} · {perfMetrics.desktop.inp} · {perfMetrics.desktop.cls}
+                  {perfMetrics.htmlSize} · {perfMetrics.compression}
                 </div>
               </div>
               <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-subtle)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)' }}>Page size &amp; requests</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)' }}>Assets &amp; Blocking Scripts</div>
                 <div style={{ fontWeight: 700, marginTop: 4 }}>
-                  {perfMetrics.pageSize} · {perfMetrics.requests} requests
+                  {perfMetrics.totalAssetsInHtml} assets · {perfMetrics.blockingHeadScripts} blocking
                 </div>
               </div>
               <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-subtle)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)' }}>Images / Scripts / TTFB</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)' }}>Images &amp; Largest Probed</div>
                 <div style={{ fontWeight: 700, marginTop: 4 }}>
-                  {perfMetrics.imageWeight} / {perfMetrics.scriptWeight} / {perfMetrics.ttfb}
+                  {perfMetrics.imageCount} imgs · {perfMetrics.largestProbedImage}
                 </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Traffic estimates snapshot */}
+        {/* Real-time Traffic & Popularity signals */}
         {(activeTab === 'overview' || activeTab === 'traffic') && trafficMetrics && (
           <div className="card" style={{ padding: 20, marginBottom: 16 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 14 }}>
               <div>
                 <h2 style={{ margin: 0, fontSize: '1.1rem' }}>
-                  Traffic Estimates (~{trafficMetrics.monthlyVisits} monthly visits)
+                  Live Traffic Rank &amp; Analytics Signals
                 </h2>
                 <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--text-slate)' }}>
-                  Traffic figures are sample estimates until connected to a live traffic provider.
+                  Queried from Tranco Top-1M global rank and live HTML tracker detection.
                 </p>
               </div>
-              <span className="status-badge status-sample">
+              <span className="status-badge status-pass">
                 <span className="status-dot" aria-hidden="true" />
-                Sample data · Estimate
+                Real-time lookup
               </span>
             </div>
 
             <div className="grid-3-stack">
               <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-subtle)' }}>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 6 }}>Traffic sources</div>
-                {trafficMetrics.sources.map((s) => (
-                  <div key={s.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', marginBottom: 3 }}>
-                    <span>{s.label}</span>
-                    <strong>{s.percent}%</strong>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 4 }}>Tranco Global Rank</div>
+                <div style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--accent)' }}>
+                  {trafficMetrics.globalRank || 'Not in Top 1M'}
+                </div>
+                {trafficMetrics.globalRankDate && (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)', marginTop: 2 }}>
+                    Updated {trafficMetrics.globalRankDate}
                   </div>
-                ))}
+                )}
               </div>
               <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-subtle)' }}>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 6 }}>Top pages</div>
-                {trafficMetrics.topPages.map((p) => (
-                  <div key={p.path} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', marginBottom: 3 }}>
-                    <span>{p.path}</span>
-                    <strong>{p.share}</strong>
-                  </div>
-                ))}
+                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 4 }}>Detected Analytics</div>
+                <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>
+                  {trafficMetrics.detectedTrackers?.length > 0
+                    ? trafficMetrics.detectedTrackers.join(', ')
+                    : 'None detected in initial HTML'}
+                </div>
               </div>
               <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-subtle)' }}>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 6 }}>Top countries</div>
-                {trafficMetrics.topCountries.map((c) => (
-                  <div key={c.country} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', marginBottom: 3 }}>
-                    <span>{c.country}</span>
-                    <strong>{c.share}</strong>
-                  </div>
-                ))}
+                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 4 }}>Acquisition Readiness</div>
+                <div style={{ fontSize: '0.86rem' }}>
+                  Indexable: <strong>{trafficMetrics.indexable ? 'Yes' : 'Blocked'}</strong> · Sitemap:{' '}
+                  <strong>{trafficMetrics.sitemapFound ? 'Found' : 'Missing'}</strong> · Social cards:{' '}
+                  <strong>{trafficMetrics.socialCardsReady ? 'Ready' : 'Partial'}</strong>
+                </div>
               </div>
             </div>
           </div>

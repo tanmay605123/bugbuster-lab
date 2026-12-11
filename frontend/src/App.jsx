@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import AnimatedBackground from './components/AnimatedBackground.jsx';
 import Navbar from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
@@ -23,18 +24,20 @@ export default function App() {
             <AnimatedBackground />
             <Navbar />
             <main className="main-content">
-              <Routes>
-                <Route path="/" element={<LandingPage />} />
-                <Route path="/scan/:domain" element={<ScanningPage />} />
-                <Route path="/results/:token" element={<ResultsPage />} />
-                <Route path="/report/:token" element={<ReportPage />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/signup" element={<SignupPage />} />
-                <Route path="/compare" element={<ComparePage />} />
-                <Route path="/pricing" element={<PricingPage />} />
-                <Route path="/my-sites" element={<MySitesPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+              <ErrorBoundary>
+                <Routes>
+                  <Route path="/" element={<LandingPage />} />
+                  <Route path="/scan/:domain" element={<ScanningPage />} />
+                  <Route path="/results/:token" element={<ResultsPage />} />
+                  <Route path="/report/:token" element={<ReportPage />} />
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/signup" element={<SignupPage />} />
+                  <Route path="/compare" element={<ComparePage />} />
+                  <Route path="/pricing" element={<PricingPage />} />
+                  <Route path="/my-sites" element={<MySitesPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </ErrorBoundary>
             </main>
             <Footer />
           </div>

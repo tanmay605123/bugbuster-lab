@@ -44,7 +44,7 @@ export function exportReportPdf(report) {
         <div>
           <div style="color:#4F46E5;font-weight:700;font-size:14px;">BugBuster Lab</div>
           <h1 style="margin:4px 0 0;font-size:24px;">Website Report: ${esc(report.domain)}</h1>
-          <div style="color:#475569;font-size:13px;">Sample data report · Tested ${esc(new Date(report.testedAt || Date.now()).toLocaleDateString())}</div>
+          <div style="color:#475569;font-size:13px;">Live real-time audit · Tested ${esc(new Date(report.testedAt || Date.now()).toLocaleString())}</div>
         </div>
         <div style="text-align:right;">
           <div style="font-size:36px;font-weight:700;color:#4F46E5;">${esc(report.overallScore)}/100</div>

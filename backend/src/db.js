@@ -56,7 +56,7 @@ db.exec(`
     category_scores TEXT NOT NULL,
     issues TEXT NOT NULL,
     metrics TEXT NOT NULL,
-    is_sample INTEGER NOT NULL DEFAULT 1,
+    is_sample INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
   );

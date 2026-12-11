@@ -1,3 +1,4 @@
+import { fetchPageSnapshot, resolveDomainDns } from '../utils/fetcher.js';
 import { runSpeedCheck } from './speed.js';
 import { runSeoCheck } from './seo.js';
 import { runSecurityCheck } from './security.js';
@@ -5,53 +6,25 @@ import { runAccessibilityCheck } from './accessibility.js';
 import { runTrafficCheck } from './traffic.js';
 
 /**
- * Deterministic hash helper used only when comparing multiple domains
- * so each site displays distinct, realistic comparison scores.
+ * Runs a 100% real-time live scan against the target domain:
+ *   1. Parallel DNS resolution (A, AAAA, MX, TXT/SPF, DMARC) + live HTTP/HTML snapshot
+ *   2. Speed, SEO, Security (live TLS + headers + DNS), and Accessibility checks in parallel
+ *   3. Traffic & popularity lookup (live Tranco global rank + HTML analytics detection)
  */
-function domainSeedOffset(domain, salt) {
-  let hash = salt;
-  for (let i = 0; i < domain.length; i += 1) {
-    hash = (hash * 31 + domain.charCodeAt(i)) % 997;
-  }
-  return (hash % 21) - 10; // range -10..+10
-}
-
-function clampScore(value) {
-  return Math.max(35, Math.min(98, Math.round(value)));
-}
-
-/**
- * Runs all five check modules for a validated domain.
- *
- * By default (single site scan), returns the Version 1 canonical sample dataset:
- * Overall 82, Performance 78, SEO 91, Security 70, Accessibility 64 (+ Traffic estimate 79).
- * When `varyByDomain` is true (Compare view), applies deterministic domain offsets
- * so comparing multiple domains produces distinct chart bars.
- */
-export async function runWebsiteScan(domain, { varyByDomain = false } = {}) {
-  const offsets = varyByDomain
-    ? {
-        performance: domainSeedOffset(domain, 7),
-        seo: domainSeedOffset(domain, 13),
-        security: domainSeedOffset(domain, 19),
-        accessibility: domainSeedOffset(domain, 29),
-        traffic: domainSeedOffset(domain, 37),
-      }
-    : {
-        performance: 0,
-        seo: 0,
-        security: 0,
-        accessibility: 0,
-        traffic: 0,
-      };
-
-  const [speed, seo, security, accessibility, traffic] = await Promise.all([
-    runSpeedCheck(domain, { scoreOverride: clampScore(78 + offsets.performance) }),
-    runSeoCheck(domain, { scoreOverride: clampScore(91 + offsets.seo) }),
-    runSecurityCheck(domain, { scoreOverride: clampScore(70 + offsets.security) }),
-    runAccessibilityCheck(domain, { scoreOverride: clampScore(64 + offsets.accessibility) }),
-    runTrafficCheck(domain, { scoreOverride: clampScore(79 + offsets.traffic) }),
+export async function runWebsiteScan(domain) {
+  const [dnsResult, snapshot] = await Promise.all([
+    resolveDomainDns(domain),
+    fetchPageSnapshot(domain),
   ]);
+
+  const [speed, seo, security, accessibility] = await Promise.all([
+    runSpeedCheck(snapshot),
+    runSeoCheck(snapshot),
+    runSecurityCheck(snapshot, dnsResult),
+    runAccessibilityCheck(snapshot),
+  ]);
+
+  const traffic = await runTrafficCheck(snapshot, seo);
 
   const categoryScores = {
     performance: speed.score,
@@ -61,16 +34,13 @@ export async function runWebsiteScan(domain, { varyByDomain = false } = {}) {
     traffic: traffic.score,
   };
 
-  const overallScore = varyByDomain
-    ? clampScore(
-        (categoryScores.performance +
-          categoryScores.seo +
-          categoryScores.security +
-          categoryScores.accessibility) /
-          4 +
-          6
-      )
-    : 82;
+  // Weighted overall score across the 4 primary technical audit categories
+  const overallScore = Math.round(
+    speed.score * 0.3 +
+      seo.score * 0.3 +
+      security.score * 0.25 +
+      accessibility.score * 0.15
+  );
 
   const issues = [
     ...speed.issues,
@@ -84,7 +54,11 @@ export async function runWebsiteScan(domain, { varyByDomain = false } = {}) {
     performance: { label: speed.label, score: speed.score, note: speed.note },
     seo: { label: seo.label, score: seo.score, note: seo.note },
     security: { label: security.label, score: security.score, note: security.note },
-    accessibility: { label: accessibility.label, score: accessibility.score, note: accessibility.note },
+    accessibility: {
+      label: accessibility.label,
+      score: accessibility.score,
+      note: accessibility.note,
+    },
     traffic: { label: traffic.label, score: traffic.score, note: traffic.note },
   };
 
@@ -98,7 +72,9 @@ export async function runWebsiteScan(domain, { varyByDomain = false } = {}) {
 
   return {
     domain,
-    isSample: true,
+    finalUrl: snapshot.finalUrl,
+    httpStatus: snapshot.statusCode,
+    isSample: false,
     testedAt: new Date().toISOString(),
     overallScore,
     categoryScores,

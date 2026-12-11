@@ -1,69 +1,223 @@
 /**
- * Accessibility Check Module
- *
- * PLUG-IN POINT FOR REAL CHECKS (Version 2+):
- * Run axe-core (via Playwright/Puppeteer) or parse DOM elements to audit:
- *   - <img> tags missing descriptive `alt` attributes
- *   - WCAG 2.1 AA contrast ratios (< 4.5:1 normal text, < 3:1 large text)
- *   - Form inputs missing associated <label for="..."> or aria-label
- *   - Keyboard focus order and ARIA landmark structure
+ * Live Accessibility Check Module.
+ * Audits real HTML DOM elements with cheerio for:
+ *   - Missing image `alt` attributes
+ *   - Form inputs/selects/textareas lacking associated labels
+ *   - Missing `<html lang>` attribute
+ *   - Viewport zoom blocking (`user-scalable=no` / `maximum-scale=1`)
+ *   - Empty buttons/links without accessible names
+ *   - Missing `<main>` landmark or skipped heading levels
  */
+export async function runAccessibilityCheck(snapshot) {
+  const { domain, $ } = snapshot;
 
-export async function runAccessibilityCheck(domain, options = {}) {
-  const { scoreOverride } = options;
-  const score = typeof scoreOverride === 'number' ? scoreOverride : 64;
+  const htmlLang = ($('html').attr('lang') || '').trim();
+  const viewport = ($('meta[name="viewport"]').attr('content') || '').toLowerCase();
+  const blocksZoom = /user-scalable\s*=\s*(no|0)/i.test(viewport) || /maximum-scale\s*=\s*1(\.0+)?\b/i.test(viewport);
 
-  const metrics = {
-    isSample: true,
-    imagesMissingAlt: 5,
-    lowContrastElements: 4,
-    unlabeledInputs: 2,
-  };
+  // 1. Image alt text audit
+  const allImages = $('img').toArray();
+  const imagesMissingAlt = allImages.filter((el) => el.attribs?.alt === undefined);
 
-  const issues = [
-    {
-      id: 'a11y-missing-alt-text',
+  // 2. Form control labels audit
+  const formControls = $('input, select, textarea').toArray().filter((el) => {
+    const type = (el.attribs?.type || 'text').toLowerCase();
+    return !['hidden', 'submit', 'button', 'reset', 'image'].includes(type);
+  });
+
+  const labelForIds = new Set(
+    $('label[for]')
+      .toArray()
+      .map((el) => el.attribs?.for)
+      .filter(Boolean)
+  );
+
+  const unlabeledControls = formControls.filter((el) => {
+    const id = el.attribs?.id;
+    const hasForLabel = id && labelForIds.has(id);
+    const wrappedByLabel = $(el).closest('label').length > 0;
+    const hasAria = Boolean(el.attribs?.['aria-label'] || el.attribs?.['aria-labelledby']);
+    const hasTitle = Boolean(el.attribs?.title);
+    return !hasForLabel && !wrappedByLabel && !hasAria && !hasTitle;
+  });
+
+  // 3. Empty interactive buttons / links without accessible text
+  const emptyInteractive = $('button, a[href]').toArray().filter((el) => {
+    const text = $(el).text().replace(/\s+/g, ' ').trim();
+    const aria = (el.attribs?.['aria-label'] || el.attribs?.['aria-labelledby'] || el.attribs?.title || '').trim();
+    const imgAlt = $(el).find('img[alt]').toArray().some((img) => (img.attribs?.alt || '').trim().length > 0);
+    return !text && !aria && !imgAlt;
+  });
+
+  // 4. Landmark & heading skips
+  const hasMain = $('main, [role="main"]').length > 0;
+  const headingLevels = $('h1, h2, h3, h4, h5, h6')
+    .toArray()
+    .map((el) => Number(el.tagName.slice(1)));
+  let skippedHeadings = 0;
+  for (let i = 1; i < headingLevels.length; i += 1) {
+    if (headingLevels[i] - headingLevels[i - 1] > 1) {
+      skippedHeadings += 1;
+    }
+  }
+
+  let score = 100;
+  const issues = [];
+
+  if (imagesMissingAlt.length > 0) {
+    score -= Math.min(25, imagesMissingAlt.length * 5);
+    issues.push({
+      id: 'a11y-img-alt',
       category: 'accessibility',
-      title: 'Five images are missing alt text',
-      status: 'fail',
-      explanation: `Five product and feature images on ${domain} do not have alt attributes. Screen readers can only read out raw file names to blind or low-vision visitors.`,
+      title: `${imagesMissingAlt.length} of ${allImages.length} images missing alt text`,
+      status: imagesMissingAlt.length >= 3 ? 'fail' : 'warning',
+      explanation: `Found ${imagesMissingAlt.length} <img> element${imagesMissingAlt.length > 1 ? 's' : ''} on ${domain} without an alt attribute. Screen readers cannot describe images that lack alt text.`,
       howToFix:
-        'Add concise, meaningful alt="..." text describing each informative image, and use alt="" on purely decorative graphics.',
+        'Add concise, descriptive alt="..." text to every informative <img>, and use alt="" on decorative icons or background graphics.',
       impact: 'High',
       effort: 'Low',
-    },
-    {
-      id: 'a11y-color-contrast',
+    });
+  } else {
+    issues.push({
+      id: 'a11y-img-alt',
       category: 'accessibility',
-      title: 'Low color contrast on muted captions and buttons',
-      status: 'warning',
+      title:
+        allImages.length > 0
+          ? `All ${allImages.length} images include alt attributes`
+          : 'No images missing alt attributes',
+      status: 'pass',
       explanation:
-        'Four secondary labels use light gray text (#94A3B8) on white backgrounds, giving a 2.6:1 contrast ratio instead of the WCAG AA minimum of 4.5:1.',
-      howToFix:
-        'Darken secondary text to #475569 or darker so every label meets at least a 4.5:1 contrast ratio against its background.',
-      impact: 'Medium',
+        allImages.length > 0
+          ? `Checked ${allImages.length} <img> tags and confirmed every one carries an alt attribute.`
+          : 'No <img> elements were missing alt attributes on this page.',
+      howToFix: 'Keep adding meaningful alt descriptions whenever new images are uploaded.',
+      impact: 'High',
       effort: 'Low',
-    },
-    {
+    });
+  }
+
+  if (unlabeledControls.length > 0) {
+    score -= Math.min(20, unlabeledControls.length * 7);
+    issues.push({
       id: 'a11y-form-labels',
       category: 'accessibility',
-      title: 'Two form fields rely on placeholders instead of labels',
+      title: `${unlabeledControls.length} form field${unlabeledControls.length > 1 ? 's' : ''} missing accessible labels`,
       status: 'warning',
-      explanation:
-        'The newsletter email field and search box use placeholder text without a visible <label> or aria-label, making them harder to understand once typed into or navigated by screen reader.',
+      explanation: `Detected ${unlabeledControls.length} of ${formControls.length} form inputs without a <label>, aria-label, or aria-labelledby. Placeholder text disappears on focus and is not a reliable label.`,
       howToFix:
-        'Wrap or pair every <input> with a visible <label for="field-id"> element so labels stay visible at all times and assistive tech announces them reliably.',
+        'Associate every input, select, and textarea with a visible <label for="input-id"> or an explicit aria-label.',
       impact: 'Medium',
       effort: 'Low',
-    },
-  ];
+    });
+  } else if (formControls.length > 0) {
+    issues.push({
+      id: 'a11y-form-labels',
+      category: 'accessibility',
+      title: `All ${formControls.length} form fields have labels`,
+      status: 'pass',
+      explanation: `Checked ${formControls.length} form controls and confirmed each has an associated label or ARIA name.`,
+      howToFix: 'Keep visible labels paired with inputs for clarity across assistive tech and mobile.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  if (!htmlLang) {
+    score -= 10;
+    issues.push({
+      id: 'a11y-html-lang',
+      category: 'accessibility',
+      title: 'Missing lang attribute on <html>',
+      status: 'warning',
+      explanation:
+        'The root <html> tag has no lang="..." attribute, so screen readers may guess the wrong pronunciation rules.',
+      howToFix: 'Add the primary language code to the root tag, e.g. <html lang="en">.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  } else {
+    issues.push({
+      id: 'a11y-html-lang',
+      category: 'accessibility',
+      title: `Document language declared (lang="${htmlLang}")`,
+      status: 'pass',
+      explanation: `Found <html lang="${htmlLang}"> so assistive technology uses the right voice and pronunciation.`,
+      howToFix: 'Also add lang="..." attributes on inline phrases in other languages if needed.',
+      impact: 'Low',
+      effort: 'Low',
+    });
+  }
+
+  if (blocksZoom) {
+    score -= 14;
+    issues.push({
+      id: 'a11y-zoom',
+      category: 'accessibility',
+      title: 'Viewport meta tag prevents pinch-to-zoom',
+      status: 'fail',
+      explanation:
+        'Found user-scalable=no or maximum-scale=1 in <meta name="viewport">, which blocks low-vision users from zooming in on mobile.',
+      howToFix:
+        'Use <meta name="viewport" content="width=device-width, initial-scale=1.0" /> without user-scalable=no or maximum-scale=1.',
+      impact: 'High',
+      effort: 'Low',
+    });
+  }
+
+  if (emptyInteractive.length > 0) {
+    score -= Math.min(16, emptyInteractive.length * 4);
+    issues.push({
+      id: 'a11y-empty-controls',
+      category: 'accessibility',
+      title: `${emptyInteractive.length} icon button${emptyInteractive.length > 1 ? 's' : ''} or link${emptyInteractive.length > 1 ? 's' : ''} lack accessible text`,
+      status: 'warning',
+      explanation: `Found ${emptyInteractive.length} interactive <button> or <a> elements with no visible text, aria-label, or image alt text.`,
+      howToFix:
+        'Add a clear aria-label="..." (for example, aria-label="Open menu") on icon-only buttons and links.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  if (!hasMain || skippedHeadings > 0) {
+    score -= 6;
+    issues.push({
+      id: 'a11y-landmarks',
+      category: 'accessibility',
+      title: !hasMain ? 'Missing <main> landmark region' : `Heading hierarchy skips ${skippedHeadings} level(s)`,
+      status: 'warning',
+      explanation: !hasMain
+        ? 'No <main> element (or role="main") was found to help keyboard and screen-reader users jump past navigation.'
+        : `Headings jump over levels ${skippedHeadings} time(s) (for example, jumping from <h1> straight to <h3>).`,
+      howToFix: !hasMain
+        ? 'Wrap the primary page content inside a <main> element.'
+        : 'Keep heading levels sequential (h1 → h2 → h3) without skipping levels.',
+      impact: 'Low',
+      effort: 'Low',
+    });
+  }
+
+  const finalScore = Math.max(15, Math.min(100, Math.round(score)));
+  const note =
+    imagesMissingAlt.length > 0 || unlabeledControls.length > 0
+      ? `${imagesMissingAlt.length} image(s) missing alt · ${unlabeledControls.length} unlabeled form field(s).`
+      : 'Good alt text, form labels, and language metadata detected in DOM.';
 
   return {
     category: 'accessibility',
     label: 'Accessibility',
-    score,
-    note: 'Missing image alt text, contrast gaps, and two unlabeled form inputs.',
-    metrics,
+    score: finalScore,
+    note,
+    metrics: {
+      htmlLang: htmlLang || 'missing',
+      totalImages: allImages.length,
+      imagesMissingAlt: imagesMissingAlt.length,
+      formControls: formControls.length,
+      unlabeledInputs: unlabeledControls.length,
+      emptyInteractive: emptyInteractive.length,
+      hasMainLandmark: hasMain,
+      blocksZoom,
+    },
     issues,
   };
 }

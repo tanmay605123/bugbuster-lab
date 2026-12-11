@@ -81,7 +81,7 @@ export default function MySitesPage() {
     setStatusMsg('');
     try {
       const data = await apiRequest(`/api/sites/${siteId}/retest`, { method: 'POST' });
-      setStatusMsg(`Re-tested ${data.site.domain} (${data.site.latestScore}/100 · Sample data).`);
+      setStatusMsg(`Re-tested ${data.site.domain} (${data.site.latestScore}/100 · Live scan).`);
       await loadData();
     } catch (err) {
       setStatusMsg(err.message || 'Re-test failed.');
@@ -127,7 +127,7 @@ export default function MySitesPage() {
             My sites &amp; reports
           </h1>
           <p style={{ margin: 0, color: 'var(--text-slate)' }}>
-            Signed in as <strong>{user.name}</strong> ({user.email}) · Sample monitoring data
+            Signed in as <strong>{user.name}</strong> ({user.email}) · Live site monitoring
           </p>
         </div>
         <Link to="/" className="btn btn-primary">
@@ -181,7 +181,7 @@ export default function MySitesPage() {
           <h2 id="saved-sites-heading" style={{ margin: 0, fontSize: '1.3rem' }}>
             My sites
           </h2>
-          <span className="pill-tag">Sample data</span>
+          <span className="pill-tag">Live checks</span>
         </div>
 
         {loading ? (
@@ -278,9 +278,9 @@ export default function MySitesPage() {
                     <Link to={`/report/${rep.shareToken}`} style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--accent)' }}>
                       {rep.domain}
                     </Link>
-                    <span className="status-badge status-sample">
+                    <span className="status-badge status-pass">
                       <span className="status-dot" aria-hidden="true" />
-                      Sample data
+                      Live scan
                     </span>
                   </div>
                   <div style={{ fontSize: '0.85rem', color: 'var(--text-slate)' }}>

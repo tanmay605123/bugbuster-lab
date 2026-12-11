@@ -43,13 +43,6 @@ router.post('/signup', async (req, res) => {
       provider: 'local',
     };
 
-    // Seed two helpful sample saved sites for newly created accounts so My Sites feels alive immediately
-    const insertSite = db.prepare(
-      'INSERT OR IGNORE INTO saved_sites (user_id, domain, latest_score, uptime_status, score_history) VALUES (?, ?, ?, ?, ?)'
-    );
-    insertSite.run(user.id, 'wikipedia.org', 82, 'up', JSON.stringify([76, 79, 80, 82]));
-    insertSite.run(user.id, 'github.com', 88, 'up', JSON.stringify([84, 85, 87, 88]));
-
     const token = signToken(user);
     return res.status(201).json({ token, user });
   } catch (err) {

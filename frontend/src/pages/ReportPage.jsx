@@ -11,39 +11,47 @@ function buildPlainWordsSummary(report) {
   const scores = report.categoryScores || {};
   const toFix = (report.issues || []).filter((i) => i.status === 'fail' || i.status === 'warning');
   const strongest = Object.entries({
-    Performance: scores.performance,
-    SEO: scores.seo,
-    Security: scores.security,
-    Accessibility: scores.accessibility,
+    Performance: scores.performance ?? 0,
+    SEO: scores.seo ?? 0,
+    Security: scores.security ?? 0,
+    Accessibility: scores.accessibility ?? 0,
   }).sort((a, b) => b[1] - a[1])[0];
 
   const weakest = Object.entries({
-    Performance: scores.performance,
-    SEO: scores.seo,
-    Security: scores.security,
-    Accessibility: scores.accessibility,
+    Performance: scores.performance ?? 0,
+    SEO: scores.seo ?? 0,
+    Security: scores.security ?? 0,
+    Accessibility: scores.accessibility ?? 0,
   }).sort((a, b) => a[1] - b[1])[0];
 
   const verdict =
     report.overallScore >= 80
-      ? `${report.domain} is in good shape overall (${report.overallScore}/100), with ${toFix.length} clear opportunities to make it even faster and safer.`
-      : `${report.domain} needs focused fixes (${report.overallScore}/100) across ${toFix.length} detected issues.`;
+      ? `${report.domain} is in strong shape overall (${report.overallScore}/100), with ${toFix.length} real-time item${toFix.length === 1 ? '' : 's'} you can still improve.`
+      : `${report.domain} scored ${report.overallScore}/100 in this live scan, with ${toFix.length} detected issue${toFix.length === 1 ? '' : 's'} to resolve.`;
 
   const topTwoTitles = toFix
     .slice(0, 2)
-    .map((i) => i.title.toLowerCase())
+    .map((i) => i.title)
     .join(' and ');
 
-  const paragraph = `Based on these sample check results, ${strongest[0]} is your strongest area at ${strongest[1]}/100, while ${weakest[0]} scored lowest at ${weakest[1]}/100. Prioritizing ${topTwoTitles || 'the flagged warnings'} will deliver the quickest score boost for visitors and search crawlers without requiring a full rebuild.`;
+  const paragraph = `Based on the live checks run just now, ${strongest[0]} is your strongest category at ${strongest[1]}/100, while ${weakest[0]} scored lowest at ${weakest[1]}/100. Fixing ${topTwoTitles || 'the flagged items below'} first will deliver the highest immediate improvement.`;
 
   return { verdict, paragraph };
+}
+
+function getCategoryNote(report, key, fallback) {
+  if (report?.categories?.[key]?.note) return report.categories[key].note;
+  const firstIssue = (report?.issues || []).find(
+    (i) => i.category === key && (i.status === 'fail' || i.status === 'warning')
+  );
+  return firstIssue ? firstIssue.title : fallback;
 }
 
 /**
  * Page 4: Full Report Page.
  * Features "Tested today", Share link, Export PDF, Test again,
- * "In plain words" summary written from real results,
- * 4 category cards (Performance, SEO, Security, Accessibility) with one-line notes,
+ * "In plain words" summary written from real-time scan results,
+ * 4 category cards (Performance, SEO, Security, Accessibility) with dynamic notes,
  * "Fix these first" 3 numbered priority cards, and All / To fix / Passed filter tabs.
  */
 export default function ReportPage() {
@@ -150,16 +158,16 @@ export default function ReportPage() {
           <div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
               <span className="pill-tag">Tested today</span>
-              <span className="status-badge status-sample">
+              <span className="status-badge status-pass">
                 <span className="status-dot" aria-hidden="true" />
-                Sample data
+                Live data
               </span>
             </div>
             <h1 style={{ margin: 0, fontSize: 'clamp(1.35rem, 3.5vw, 1.9rem)', wordBreak: 'break-word' }}>
               {report.domain}
             </h1>
             <p style={{ margin: '4px 0 0', color: 'var(--text-slate)', fontSize: '0.92rem' }}>
-              Complete health report across Performance, SEO, Security &amp; Accessibility.
+              Real-time health report across Performance, SEO, Security &amp; Accessibility.
             </p>
           </div>
         </div>
@@ -189,61 +197,63 @@ export default function ReportPage() {
         <CategoryCard
           title="Performance"
           score={scores.performance}
-          note="Mobile hero image and blocking scripts slow first paint."
+          note={getCategoryNote(report, 'performance', 'Fast server response and lean assets.')}
         />
         <CategoryCard
           title="SEO"
           score={scores.seo}
-          note="Sitemap and meta tags pass; two broken links remain."
+          note={getCategoryNote(report, 'seo', 'Core SEO tags and crawl signals verified.')}
         />
         <CategoryCard
           title="Security"
           score={scores.security}
-          note="SSL is valid; add HSTS and CSP headers."
+          note={getCategoryNote(report, 'security', 'SSL and security headers verified.')}
         />
         <CategoryCard
           title="Accessibility"
           score={scores.accessibility}
-          note="Add missing image alt text and form labels."
+          note={getCategoryNote(report, 'accessibility', 'DOM accessibility checks passed.')}
         />
       </div>
 
       {/* "Fix these first" — 3 numbered priority cards */}
-      <section style={{ marginBottom: 28 }} aria-labelledby="fix-first-heading">
-        <h2 id="fix-first-heading" style={{ margin: '0 0 12px', fontSize: '1.3rem' }}>
-          Fix these first
-        </h2>
-        <div className="grid-3-stack">
-          {topThreeFixes.map((issue, idx) => (
-            <article key={issue.id} className="card card-interactive" style={{ padding: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                <span
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 9999,
-                    background: 'var(--accent)',
-                    color: '#FFFFFF',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontWeight: 700,
-                    fontSize: '0.9rem',
-                  }}
-                >
-                  {idx + 1}
-                </span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <span className="pill-tag">Impact: {issue.impact}</span>
-                  <span className="pill-tag">Effort: {issue.effort}</span>
+      {topThreeFixes.length > 0 && (
+        <section style={{ marginBottom: 28 }} aria-labelledby="fix-first-heading">
+          <h2 id="fix-first-heading" style={{ margin: '0 0 12px', fontSize: '1.3rem' }}>
+            Fix these first
+          </h2>
+          <div className="grid-3-stack">
+            {topThreeFixes.map((issue, idx) => (
+              <article key={issue.id} className="card card-interactive" style={{ padding: 20 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                  <span
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: 9999,
+                      background: 'var(--accent)',
+                      color: '#FFFFFF',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontWeight: 700,
+                      fontSize: '0.9rem',
+                    }}
+                  >
+                    {idx + 1}
+                  </span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <span className="pill-tag">Impact: {issue.impact}</span>
+                    <span className="pill-tag">Effort: {issue.effort}</span>
+                  </div>
                 </div>
-              </div>
-              <h3 style={{ margin: '0 0 8px', fontSize: '1.05rem' }}>{issue.title}</h3>
-              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-slate)' }}>{issue.howToFix}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+                <h3 style={{ margin: '0 0 8px', fontSize: '1.05rem' }}>{issue.title}</h3>
+                <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-slate)' }}>{issue.howToFix}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Filter tabs: All, To fix, Passed (with counts) */}
       <section aria-labelledby="all-checks-heading">

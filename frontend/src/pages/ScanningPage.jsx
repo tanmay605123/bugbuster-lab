@@ -28,10 +28,10 @@ export default function ScanningPage() {
     let cancelled = false;
     const stepTargets = [
       { step: 0, progress: 20, delay: 0 },
-      { step: 1, progress: 42, delay: 550 },
-      { step: 2, progress: 64, delay: 1100 },
-      { step: 3, progress: 84, delay: 1650 },
-      { step: 4, progress: 96, delay: 2200 },
+      { step: 1, progress: 42, delay: 300 },
+      { step: 2, progress: 64, delay: 650 },
+      { step: 3, progress: 84, delay: 1000 },
+      { step: 4, progress: 94, delay: 1350 },
     ];
 
     const timers = stepTargets.map((item) =>
@@ -48,7 +48,7 @@ export default function ScanningPage() {
       body: { domain: check.domain },
     });
 
-    const minWaitPromise = new Promise((resolve) => setTimeout(resolve, 2750));
+    const minWaitPromise = new Promise((resolve) => setTimeout(resolve, 1500));
 
     Promise.all([scanPromise, minWaitPromise])
       .then(([report]) => {

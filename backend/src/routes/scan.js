@@ -23,7 +23,7 @@ function formatReportRow(row) {
 
 /**
  * POST /api/scan
- * Accepts { domain }, validates the domain, executes the modular checks,
+ * Accepts { domain }, validates the domain, executes live real-time checks,
  * persists the report in SQLite, and returns overall score, category scores,
  * metrics, and standardized issues array.
  */
@@ -34,7 +34,15 @@ router.post('/scan', optionalAuth, async (req, res) => {
       return res.status(400).json({ error: check.error });
     }
 
-    const scanResult = await runWebsiteScan(check.domain);
+    let scanResult;
+    try {
+      scanResult = await runWebsiteScan(check.domain);
+    } catch (scanErr) {
+      return res.status(422).json({
+        error: scanErr?.message || `Could not reach ${check.domain}. Check the domain name and try again.`,
+      });
+    }
+
     const shareToken = crypto.randomBytes(8).toString('hex');
 
     const insertResult = db
@@ -50,7 +58,7 @@ router.post('/scan', optionalAuth, async (req, res) => {
         JSON.stringify(scanResult.categoryScores),
         JSON.stringify(scanResult.issues),
         JSON.stringify(scanResult.metrics),
-        scanResult.isSample ? 1 : 0
+        0
       );
 
     return res.json({
@@ -67,7 +75,7 @@ router.post('/scan', optionalAuth, async (req, res) => {
 /**
  * POST /api/compare
  * Accepts { domains: string[] } (2 to 5 domains), validates each,
- * and returns side-by-side scan summaries for comparison charts.
+ * and returns real-time side-by-side scan summaries for comparison charts.
  */
 router.post('/compare', async (req, res) => {
   try {
@@ -88,13 +96,18 @@ router.post('/compare', async (req, res) => {
       validated.push(check.domain);
     }
 
-    const results = await Promise.all(
-      validated.map((domain) => runWebsiteScan(domain, { varyByDomain: true }))
-    );
+    const settled = await Promise.allSettled(validated.map((domain) => runWebsiteScan(domain)));
+    const failedIdx = settled.findIndex((r) => r.status === 'rejected');
+    if (failedIdx !== -1) {
+      return res.status(422).json({
+        error: `Site ${failedIdx + 1} (${validated[failedIdx]}): ${settled[failedIdx].reason?.message || 'Could not reach site.'}`,
+        index: failedIdx,
+      });
+    }
 
     return res.json({
-      isSample: true,
-      results,
+      isSample: false,
+      results: settled.map((r) => r.value),
     });
   } catch (err) {
     console.error('Compare error:', err);

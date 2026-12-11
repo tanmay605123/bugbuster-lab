@@ -20,11 +20,10 @@ export default function CategoryCard({
   note,
   selected = false,
   onClick,
-  isEstimate = false,
 }) {
   const safeScore = Math.max(0, Math.min(100, Number(score) || 0));
-  const barColor = isEstimate ? 'var(--accent)' : getBarColor(safeScore);
-  const statusWord = isEstimate ? 'Sample' : getStatusText(safeScore);
+  const barColor = getBarColor(safeScore);
+  const statusWord = getStatusText(safeScore);
 
   const Element = onClick ? 'button' : 'div';
 
