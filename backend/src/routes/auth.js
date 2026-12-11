@@ -2,6 +2,7 @@ import express from 'express';
 import bcrypt from 'bcrypt';
 import db from '../db.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
+import { getQuotaStatusForSubject } from '../utils/quota.js';
 
 const router = express.Router();
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,7 +45,8 @@ router.post('/signup', async (req, res) => {
     };
 
     const token = signToken(user);
-    return res.status(201).json({ token, user });
+    const quota = getQuotaStatusForSubject(`user:${user.id}`);
+    return res.status(201).json({ token, user, quota });
   } catch (err) {
     console.error('Signup error:', err);
     return res.status(500).json({ error: 'Could not create account. Please try again.' });
@@ -88,7 +90,8 @@ router.post('/login', async (req, res) => {
     };
 
     const token = signToken(user);
-    return res.json({ token, user });
+    const quota = getQuotaStatusForSubject(`user:${user.id}`);
+    return res.json({ token, user, quota });
   } catch (err) {
     console.error('Login error:', err);
     return res.status(500).json({ error: 'Could not log in. Please try again.' });
@@ -120,7 +123,8 @@ router.get('/me', requireAuth, (req, res) => {
     return res.status(404).json({ error: 'User not found.' });
   }
 
-  return res.json({ user: row });
+  const quota = getQuotaStatusForSubject(`user:${row.id}`);
+  return res.json({ user: row, quota });
 });
 
 export default router;

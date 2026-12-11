@@ -60,6 +60,14 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
   );
+
+  CREATE TABLE IF NOT EXISTS daily_usage (
+    subject_key TEXT NOT NULL,
+    usage_date TEXT NOT NULL,
+    checks_used INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (subject_key, usage_date)
+  );
 `);
 
 export default db;

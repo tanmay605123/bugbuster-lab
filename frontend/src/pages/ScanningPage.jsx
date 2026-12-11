@@ -3,20 +3,23 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import ScanProgress from '../components/ScanProgress.jsx';
 import { apiRequest } from '../utils/api.js';
 import { validateDomainInput } from '../utils/domain.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 /**
  * Page 2: Scanning Screen shown after submitting a web address.
  * Ticks through 5 steps sequentially while calling POST /api/scan,
- * then navigates automatically to the Results Dashboard.
+ * updates remaining daily check quota, and navigates automatically to Results.
  */
 export default function ScanningPage() {
   const { domain: rawDomain } = useParams();
   const decodedDomain = decodeURIComponent(rawDomain || '');
   const navigate = useNavigate();
+  const { setQuota } = useAuth();
 
   const [currentStep, setCurrentStep] = useState(0);
   const [progress, setProgress] = useState(12);
   const [error, setError] = useState('');
+  const [quotaBlocked, setQuotaBlocked] = useState(false);
 
   useEffect(() => {
     const check = validateDomainInput(decodedDomain);
@@ -53,6 +56,9 @@ export default function ScanningPage() {
     Promise.all([scanPromise, minWaitPromise])
       .then(([report]) => {
         if (cancelled) return;
+        if (report.quota) {
+          setQuota(report.quota);
+        }
         setCurrentStep(5);
         setProgress(100);
         try {
@@ -68,6 +74,12 @@ export default function ScanningPage() {
       })
       .catch((err) => {
         if (!cancelled) {
+          if (err.quota) {
+            setQuota(err.quota);
+          }
+          if (err.status === 429 || err.code === 'QUOTA_EXCEEDED') {
+            setQuotaBlocked(true);
+          }
           setError(err.message || 'Could not complete website scan.');
         }
       });
@@ -76,7 +88,7 @@ export default function ScanningPage() {
       cancelled = true;
       timers.forEach((t) => clearTimeout(t));
     };
-  }, [decodedDomain, navigate]);
+  }, [decodedDomain, navigate, setQuota]);
 
   if (error) {
     return (
@@ -84,13 +96,22 @@ export default function ScanningPage() {
         <div className="card" style={{ padding: 28 }}>
           <span className="status-badge status-fail" style={{ marginBottom: 12 }}>
             <span className="status-dot" aria-hidden="true" />
-            Invalid address
+            {quotaBlocked ? 'Daily limit reached' : 'Scan unavailable'}
           </span>
-          <h1 style={{ margin: '0 0 8px', fontSize: '1.4rem' }}>We could not scan that address</h1>
+          <h1 style={{ margin: '0 0 8px', fontSize: '1.4rem' }}>
+            {quotaBlocked ? '3 of 3 daily checks used' : 'We could not scan that address'}
+          </h1>
           <p style={{ margin: '0 0 20px', color: 'var(--text-slate)' }}>{error}</p>
-          <Link to="/" className="btn btn-primary">
-            Back to scanner
-          </Link>
+          <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 10 }}>
+            {quotaBlocked && (
+              <Link to="/pricing" className="btn btn-primary">
+                View Pro plan
+              </Link>
+            )}
+            <Link to="/" className={`btn ${quotaBlocked ? 'btn-secondary' : 'btn-primary'}`}>
+              Back to scanner
+            </Link>
+          </div>
         </div>
       </div>
     );

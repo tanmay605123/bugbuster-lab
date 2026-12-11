@@ -4,6 +4,7 @@ import db from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { normalizeAndValidateDomain } from '../utils/domain.js';
 import { runWebsiteScan } from '../checks/index.js';
+import { consumeCheckQuota, getQuotaStatus } from '../utils/quota.js';
 
 const router = express.Router();
 
@@ -22,16 +23,34 @@ function formatReportRow(row) {
 }
 
 /**
+ * GET /api/quota
+ * Returns the caller's remaining daily free checks (out of 3/day).
+ */
+router.get('/quota', optionalAuth, (req, res) => {
+  return res.json(getQuotaStatus(req));
+});
+
+/**
  * POST /api/scan
- * Accepts { domain }, validates the domain, executes live real-time checks,
- * persists the report in SQLite, and returns overall score, category scores,
- * metrics, and standardized issues array.
+ * Accepts { domain }, validates the domain, enforces the 3 checks/day free quota,
+ * executes live real-time checks, persists the report in SQLite, and returns
+ * overall score, category scores, metrics, issues, and updated quota.
  */
 router.post('/scan', optionalAuth, async (req, res) => {
   try {
     const check = normalizeAndValidateDomain(req.body?.domain);
     if (!check.valid) {
       return res.status(400).json({ error: check.error });
+    }
+
+    const currentQuota = getQuotaStatus(req);
+    if (currentQuota.remainingToday <= 0) {
+      return res.status(429).json({
+        error:
+          'You have used all 3 free website checks for today. Upgrade to Pro for 100 checks/day, or come back tomorrow.',
+        code: 'QUOTA_EXCEEDED',
+        quota: currentQuota,
+      });
     }
 
     let scanResult;
@@ -61,9 +80,12 @@ router.post('/scan', optionalAuth, async (req, res) => {
         0
       );
 
+    const quota = consumeCheckQuota(req);
+
     return res.json({
       reportId: insertResult.lastInsertRowid,
       shareToken,
+      quota,
       ...scanResult,
     });
   } catch (err) {
@@ -74,10 +96,10 @@ router.post('/scan', optionalAuth, async (req, res) => {
 
 /**
  * POST /api/compare
- * Accepts { domains: string[] } (2 to 5 domains), validates each,
+ * Accepts { domains: string[] } (2 to 5 domains), enforces daily quota,
  * and returns real-time side-by-side scan summaries for comparison charts.
  */
-router.post('/compare', async (req, res) => {
+router.post('/compare', optionalAuth, async (req, res) => {
   try {
     const rawDomains = req.body?.domains;
     if (!Array.isArray(rawDomains) || rawDomains.length < 2 || rawDomains.length > 5) {
@@ -96,6 +118,16 @@ router.post('/compare', async (req, res) => {
       validated.push(check.domain);
     }
 
+    const currentQuota = getQuotaStatus(req);
+    if (currentQuota.remainingToday <= 0) {
+      return res.status(429).json({
+        error:
+          'You have used all 3 free website checks for today. Upgrade to Pro for 100 checks/day, or come back tomorrow.',
+        code: 'QUOTA_EXCEEDED',
+        quota: currentQuota,
+      });
+    }
+
     const settled = await Promise.allSettled(validated.map((domain) => runWebsiteScan(domain)));
     const failedIdx = settled.findIndex((r) => r.status === 'rejected');
     if (failedIdx !== -1) {
@@ -105,8 +137,11 @@ router.post('/compare', async (req, res) => {
       });
     }
 
+    const quota = consumeCheckQuota(req);
+
     return res.json({
       isSample: false,
+      quota,
       results: settled.map((r) => r.value),
     });
   } catch (err) {

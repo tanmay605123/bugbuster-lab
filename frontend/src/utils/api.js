@@ -1,4 +1,21 @@
 const TOKEN_KEY = 'bugbuster_token';
+const CLIENT_ID_KEY = 'bugbuster_client_id';
+
+export function getClientId() {
+  try {
+    let id = localStorage.getItem(CLIENT_ID_KEY);
+    if (!id) {
+      id =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `bb_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(CLIENT_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'guest_default';
+  }
+}
 
 export function getStoredToken() {
   try {
@@ -24,6 +41,7 @@ export async function apiRequest(path, { method = 'GET', body, token } = {}) {
   const authToken = token !== undefined ? token : getStoredToken();
   const headers = {
     'Content-Type': 'application/json',
+    'X-Client-Id': getClientId(),
   };
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
@@ -40,6 +58,8 @@ export async function apiRequest(path, { method = 'GET', body, token } = {}) {
     const error = new Error(data.error || data.message || `Request failed (${res.status})`);
     error.status = res.status;
     error.field = data.field;
+    error.code = data.code;
+    error.quota = data.quota;
     error.payload = data;
     throw error;
   }

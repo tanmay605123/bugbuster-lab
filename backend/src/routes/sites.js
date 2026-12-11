@@ -4,6 +4,7 @@ import db from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { normalizeAndValidateDomain } from '../utils/domain.js';
 import { runWebsiteScan } from '../checks/index.js';
+import { consumeCheckQuota, getQuotaStatus } from '../utils/quota.js';
 
 const router = express.Router();
 
@@ -43,12 +44,14 @@ router.get('/', requireAuth, (req, res) => {
     createdAt: row.created_at,
   }));
 
-  return res.json({ sites, reports });
+  return res.json({ sites, reports, quota: getQuotaStatus(req) });
 });
 
 /**
  * POST /api/sites
- * Saves a domain to the logged-in user's monitored sites list using a live scan.
+ * Saves a domain to the logged-in user's monitored sites list.
+ * If `reportToken` matches a recent report for the same domain, saves without re-scanning;
+ * otherwise runs a live scan and consumes 1 daily check.
  */
 router.post('/', requireAuth, async (req, res) => {
   const check = normalizeAndValidateDomain(req.body?.domain);
@@ -56,30 +59,64 @@ router.post('/', requireAuth, async (req, res) => {
     return res.status(400).json({ error: check.error });
   }
 
-  let scanResult;
-  try {
-    scanResult = await runWebsiteScan(check.domain);
-  } catch (scanErr) {
-    return res.status(422).json({
-      error: scanErr?.message || `Could not reach ${check.domain}.`,
-    });
+  const reportToken = typeof req.body?.reportToken === 'string' ? req.body.reportToken.trim() : '';
+  let existingReport = null;
+  if (reportToken) {
+    existingReport = db
+      .prepare('SELECT id, domain, overall_score FROM reports WHERE share_token = ? AND domain = ?')
+      .get(reportToken, check.domain);
   }
 
-  const uptimeStatus = scanResult.httpStatus >= 500 ? 'down' : 'up';
-  const shareToken = crypto.randomBytes(8).toString('hex');
+  let overallScore;
+  let uptimeStatus = 'up';
+  let quota;
 
-  db.prepare(
-    `INSERT INTO reports (user_id, share_token, domain, overall_score, category_scores, issues, metrics, is_sample)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 0)`
-  ).run(
-    req.user.id,
-    shareToken,
-    scanResult.domain,
-    scanResult.overallScore,
-    JSON.stringify(scanResult.categoryScores),
-    JSON.stringify(scanResult.issues),
-    JSON.stringify(scanResult.metrics)
-  );
+  if (existingReport) {
+    overallScore = existingReport.overall_score;
+    db.prepare('UPDATE reports SET user_id = COALESCE(user_id, ?) WHERE id = ?').run(
+      req.user.id,
+      existingReport.id
+    );
+    quota = getQuotaStatus(req);
+  } else {
+    const currentQuota = getQuotaStatus(req);
+    if (currentQuota.remainingToday <= 0) {
+      return res.status(429).json({
+        error:
+          'You have used all 3 free website checks for today. Upgrade to Pro for 100 checks/day, or come back tomorrow.',
+        code: 'QUOTA_EXCEEDED',
+        quota: currentQuota,
+      });
+    }
+
+    let scanResult;
+    try {
+      scanResult = await runWebsiteScan(check.domain);
+    } catch (scanErr) {
+      return res.status(422).json({
+        error: scanErr?.message || `Could not reach ${check.domain}.`,
+      });
+    }
+
+    overallScore = scanResult.overallScore;
+    uptimeStatus = scanResult.httpStatus >= 500 ? 'down' : 'up';
+    const shareToken = crypto.randomBytes(8).toString('hex');
+
+    db.prepare(
+      `INSERT INTO reports (user_id, share_token, domain, overall_score, category_scores, issues, metrics, is_sample)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0)`
+    ).run(
+      req.user.id,
+      shareToken,
+      scanResult.domain,
+      scanResult.overallScore,
+      JSON.stringify(scanResult.categoryScores),
+      JSON.stringify(scanResult.issues),
+      JSON.stringify(scanResult.metrics)
+    );
+
+    quota = consumeCheckQuota(req);
+  }
 
   const existing = db
     .prepare('SELECT id, score_history FROM saved_sites WHERE user_id = ? AND domain = ?')
@@ -87,34 +124,36 @@ router.post('/', requireAuth, async (req, res) => {
 
   if (existing) {
     const history = JSON.parse(existing.score_history || '[]');
-    const updatedHistory = [...history, scanResult.overallScore].slice(-8);
+    const updatedHistory = [...history, overallScore].slice(-8);
     db.prepare(
       `UPDATE saved_sites SET latest_score = ?, uptime_status = ?, score_history = ?, last_tested_at = datetime('now') WHERE id = ?`
-    ).run(scanResult.overallScore, uptimeStatus, JSON.stringify(updatedHistory), existing.id);
+    ).run(overallScore, uptimeStatus, JSON.stringify(updatedHistory), existing.id);
 
     return res.json({
       id: existing.id,
       domain: check.domain,
-      latestScore: scanResult.overallScore,
+      latestScore: overallScore,
       uptimeStatus,
       scoreHistory: updatedHistory,
+      quota,
     });
   }
 
-  const history = [scanResult.overallScore];
+  const history = [overallScore];
   const insert = db
     .prepare(
       `INSERT INTO saved_sites (user_id, domain, latest_score, uptime_status, score_history)
        VALUES (?, ?, ?, ?, ?)`
     )
-    .run(req.user.id, check.domain, scanResult.overallScore, uptimeStatus, JSON.stringify(history));
+    .run(req.user.id, check.domain, overallScore, uptimeStatus, JSON.stringify(history));
 
   return res.status(201).json({
     id: insert.lastInsertRowid,
     domain: check.domain,
-    latestScore: scanResult.overallScore,
+    latestScore: overallScore,
     uptimeStatus,
     scoreHistory: history,
+    quota,
   });
 });
 
@@ -129,6 +168,16 @@ router.post('/:id/retest', requireAuth, async (req, res) => {
 
   if (!site) {
     return res.status(404).json({ error: 'Saved site not found.' });
+  }
+
+  const currentQuota = getQuotaStatus(req);
+  if (currentQuota.remainingToday <= 0) {
+    return res.status(429).json({
+      error:
+        'You have used all 3 free website checks for today. Upgrade to Pro for 100 checks/day, or come back tomorrow.',
+      code: 'QUOTA_EXCEEDED',
+      quota: currentQuota,
+    });
   }
 
   let scanResult;
@@ -163,7 +212,10 @@ router.post('/:id/retest', requireAuth, async (req, res) => {
     `UPDATE saved_sites SET latest_score = ?, uptime_status = ?, score_history = ?, last_tested_at = datetime('now') WHERE id = ?`
   ).run(scanResult.overallScore, uptimeStatus, JSON.stringify(history), site.id);
 
+  const quota = consumeCheckQuota(req);
+
   return res.json({
+    quota,
     site: {
       id: site.id,
       domain: site.domain,
@@ -174,6 +226,7 @@ router.post('/:id/retest', requireAuth, async (req, res) => {
     report: {
       reportId: reportInsert.lastInsertRowid,
       shareToken,
+      quota,
       ...scanResult,
     },
   });

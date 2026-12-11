@@ -12,6 +12,7 @@ import { Bar } from 'react-chartjs-2';
 import ScoreGauge from './ScoreGauge.jsx';
 import { apiRequest } from '../utils/api.js';
 import { validateDomainInput } from '../utils/domain.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
@@ -30,6 +31,7 @@ const CATEGORY_CHARTS = [
  * and a Chart.js bar chart for every category.
  */
 export default function ComparePanel({ initialDomains = ['google.com', 'wikipedia.org', 'github.com'] }) {
+  const { setQuota } = useAuth();
   const [domains, setDomains] = useState(initialDomains);
   const [fieldErrors, setFieldErrors] = useState({});
   const [apiError, setApiError] = useState('');
@@ -84,8 +86,14 @@ export default function ComparePanel({ initialDomains = ['google.com', 'wikipedi
         method: 'POST',
         body: { domains: cleaned },
       });
+      if (data.quota) {
+        setQuota(data.quota);
+      }
       setResults(data.results);
     } catch (err) {
+      if (err.quota) {
+        setQuota(err.quota);
+      }
       setApiError(err.message || 'Could not compare websites.');
     } finally {
       setLoading(false);

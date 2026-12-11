@@ -9,9 +9,14 @@ import { useAuth } from '../context/AuthContext.jsx';
  */
 export default function Navbar() {
   const { theme, toggleTheme } = useTheme();
-  const { user, logout } = useAuth();
+  const { user, quota, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
+
+  const remaining = quota?.remainingToday ?? 3;
+  const limit = quota?.dailyLimit ?? 3;
+  const quotaStatusClass =
+    remaining === 0 ? 'status-fail' : remaining === 1 ? 'status-warning' : 'status-pass';
 
   const handleLogout = () => {
     logout();
@@ -61,6 +66,18 @@ export default function Navbar() {
         </nav>
 
         <div className="nav-actions">
+          <Link
+            to="/pricing"
+            className={`status-badge ${quotaStatusClass} quota-nav-pill`}
+            title={`Free plan: ${remaining} of ${limit} checks remaining today`}
+            aria-label={`Free plan: ${remaining} of ${limit} checks left today`}
+          >
+            <span className="status-dot" aria-hidden="true" />
+            <span>
+              {remaining}/{limit} left
+            </span>
+          </Link>
+
           <button
             type="button"
             className="icon-btn"
@@ -127,6 +144,12 @@ export default function Navbar() {
 
       {menuOpen && (
         <nav id="mobile-nav-drawer" className="nav-mobile-drawer" aria-label="Mobile navigation">
+          <div style={{ padding: '4px 12px' }}>
+            <span className={`status-badge ${quotaStatusClass}`}>
+              <span className="status-dot" aria-hidden="true" />
+              Free plan: {remaining} of {limit} checks left today
+            </span>
+          </div>
           <a href="/#tools" className="nav-link" onClick={() => setMenuOpen(false)}>
             Tools
           </a>

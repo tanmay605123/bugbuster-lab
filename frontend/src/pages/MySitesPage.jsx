@@ -12,7 +12,7 @@ import { exportReportPdf } from '../utils/pdfExport.js';
  * plus a report history table with Download PDF and Share link buttons.
  */
 export default function MySitesPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, quota, setQuota, loading: authLoading } = useAuth();
   const [sites, setSites] = useState([]);
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -28,6 +28,9 @@ export default function MySitesPage() {
       const data = await apiRequest('/api/sites');
       setSites(data.sites || []);
       setReports(data.reports || []);
+      if (data.quota) {
+        setQuota(data.quota);
+      }
     } catch (err) {
       setStatusMsg(err.message || 'Could not load saved sites.');
     } finally {
@@ -65,11 +68,17 @@ export default function MySitesPage() {
     setAddError('');
     setAdding(true);
     try {
-      await apiRequest('/api/sites', { method: 'POST', body: { domain: check.domain } });
+      const created = await apiRequest('/api/sites', { method: 'POST', body: { domain: check.domain } });
+      if (created.quota) {
+        setQuota(created.quota);
+      }
       setNewDomain('');
       setStatusMsg(`Added ${check.domain} to your saved sites.`);
       await loadData();
     } catch (err) {
+      if (err.quota) {
+        setQuota(err.quota);
+      }
       setAddError(err.message || 'Could not save site.');
     } finally {
       setAdding(false);
@@ -81,9 +90,15 @@ export default function MySitesPage() {
     setStatusMsg('');
     try {
       const data = await apiRequest(`/api/sites/${siteId}/retest`, { method: 'POST' });
+      if (data.quota) {
+        setQuota(data.quota);
+      }
       setStatusMsg(`Re-tested ${data.site.domain} (${data.site.latestScore}/100 · Live scan).`);
       await loadData();
     } catch (err) {
+      if (err.quota) {
+        setQuota(err.quota);
+      }
       setStatusMsg(err.message || 'Re-test failed.');
     } finally {
       setRetestingId(null);
@@ -127,7 +142,11 @@ export default function MySitesPage() {
             My sites &amp; reports
           </h1>
           <p style={{ margin: 0, color: 'var(--text-slate)' }}>
-            Signed in as <strong>{user.name}</strong> ({user.email}) · Live site monitoring
+            Signed in as <strong>{user.name}</strong> ({user.email}) · Free plan:{' '}
+            <strong>
+              {quota?.remainingToday ?? 3} of {quota?.dailyLimit ?? 3}
+            </strong>{' '}
+            checks left today
           </p>
         </div>
         <Link to="/" className="btn btn-primary">

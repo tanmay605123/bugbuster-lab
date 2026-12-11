@@ -25,7 +25,7 @@ export default function ResultsPage() {
   const { token } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, quota } = useAuth();
 
   const [report, setReport] = useState(() => {
     if (location.state?.report) return location.state.report;
@@ -68,7 +68,7 @@ export default function ResultsPage() {
     try {
       await apiRequest('/api/sites', {
         method: 'POST',
-        body: { domain: report.domain },
+        body: { domain: report.domain, reportToken: report.shareToken },
       });
       setSaveMessage(`Saved ${report.domain} to My sites.`);
     } catch (err) {
@@ -124,6 +124,9 @@ export default function ResultsPage() {
                 Live scan
               </span>
               <span className="pill-tag">Accessibility: {scores.accessibility}/100</span>
+              <span className="pill-tag">
+                {quota?.remainingToday ?? 3}/{quota?.dailyLimit ?? 3} checks left today
+              </span>
             </div>
             <h1 style={{ margin: 0, fontSize: 'clamp(1.35rem, 3.5vw, 1.9rem)', wordBreak: 'break-word' }}>
               {report.domain}

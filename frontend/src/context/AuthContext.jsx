@@ -1,9 +1,20 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest, getStoredToken, setStoredToken } from '../utils/api.js';
+
+const DEFAULT_QUOTA = {
+  plan: 'free',
+  dailyLimit: 3,
+  usedToday: 0,
+  remainingToday: 3,
+  resetAt: null,
+};
 
 const AuthContext = createContext({
   user: null,
+  quota: DEFAULT_QUOTA,
   loading: true,
+  setQuota: () => {},
+  refreshQuota: async () => {},
   login: async () => {},
   signup: async () => {},
   logout: () => {},
@@ -11,27 +22,43 @@ const AuthContext = createContext({
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [quota, setQuota] = useState(DEFAULT_QUOTA);
   const [loading, setLoading] = useState(true);
+
+  const refreshQuota = useCallback(async (overrideToken) => {
+    try {
+      const data = await apiRequest('/api/quota', { token: overrideToken });
+      if (data && typeof data.remainingToday === 'number') {
+        setQuota(data);
+      }
+    } catch {
+      // Keep previous quota state if network check fails
+    }
+  }, []);
 
   useEffect(() => {
     const token = getStoredToken();
     if (!token) {
-      setLoading(false);
+      refreshQuota(null).finally(() => setLoading(false));
       return;
     }
 
     apiRequest('/api/auth/me', { token })
       .then((data) => {
         setUser(data.user || null);
+        if (data.quota) {
+          setQuota(data.quota);
+        }
       })
       .catch(() => {
         setStoredToken(null);
         setUser(null);
+        return refreshQuota(null);
       })
       .finally(() => {
         setLoading(false);
       });
-  }, []);
+  }, [refreshQuota]);
 
   const login = async ({ email, password, remember = true }) => {
     const data = await apiRequest('/api/auth/login', {
@@ -40,6 +67,11 @@ export function AuthProvider({ children }) {
     });
     setStoredToken(data.token, remember);
     setUser(data.user);
+    if (data.quota) {
+      setQuota(data.quota);
+    } else {
+      await refreshQuota(data.token);
+    }
     return data.user;
   };
 
@@ -50,16 +82,24 @@ export function AuthProvider({ children }) {
     });
     setStoredToken(data.token, true);
     setUser(data.user);
+    if (data.quota) {
+      setQuota(data.quota);
+    } else {
+      await refreshQuota(data.token);
+    }
     return data.user;
   };
 
   const logout = () => {
     setStoredToken(null);
     setUser(null);
+    refreshQuota(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout }}>
+    <AuthContext.Provider
+      value={{ user, quota, loading, setQuota, refreshQuota, login, signup, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );

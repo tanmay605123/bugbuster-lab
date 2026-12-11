@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import HeroIllustration from '../components/HeroIllustration.jsx';
 import Faq from '../components/Faq.jsx';
 import { validateDomainInput } from '../utils/domain.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const TRY_DOMAINS = ['google.com', 'wikipedia.org', 'github.com'];
 
@@ -161,9 +162,19 @@ export default function LandingPage() {
   const [activeTool, setActiveTool] = useState('speed');
   const inputRef = useRef(null);
   const navigate = useNavigate();
+  const { quota } = useAuth();
+
+  const remaining = quota?.remainingToday ?? 3;
+  const dailyLimit = quota?.dailyLimit ?? 3;
 
   const handleScanSubmit = (e) => {
     e.preventDefault();
+    if (remaining <= 0) {
+      setDomainError(
+        `You have used all ${dailyLimit} free checks for today. Upgrade to Pro for 100 checks/day or try again tomorrow.`
+      );
+      return;
+    }
     const check = validateDomainInput(domainInput);
     if (!check.valid) {
       setDomainError(check.error);
@@ -191,7 +202,9 @@ export default function LandingPage() {
     <div className="container">
       {/* Hero Panel */}
       <section className="hero-panel" aria-labelledby="hero-heading">
-        <div className="hero-badge">Free · 3 checks per day</div>
+        <div className="hero-badge">
+          Free · {remaining} of {dailyLimit} checks left today
+        </div>
 
         <h1 id="hero-heading" className="hero-title">
           Bust every website bug <span className="hero-title-accent">in seconds</span>
@@ -227,6 +240,15 @@ export default function LandingPage() {
           {domainError && (
             <p id="hero-domain-error" role="alert" className="field-error-text" style={{ textAlign: 'left' }}>
               {domainError}
+            </p>
+          )}
+          {remaining <= 0 && !domainError && (
+            <p role="status" className="field-error-text" style={{ textAlign: 'left' }}>
+              Daily free limit reached ({dailyLimit}/{dailyLimit} used today).{' '}
+              <Link to="/pricing" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
+                Upgrade to Pro
+              </Link>{' '}
+              for 100 checks/day.
             </p>
           )}
         </form>
