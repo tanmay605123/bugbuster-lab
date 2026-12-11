@@ -8,6 +8,8 @@
     "vercel-build": "cd frontend && npm install && npm run build"
   },
   "dependencies": {
+    "@supabase/server": "^1.10.0",
+    "@supabase/supabase-js": "^2.120.0",
     "bcrypt": "^5.1.1",
     "better-sqlite3": "^13.2.0",
     "cheerio": "^1.2.0",

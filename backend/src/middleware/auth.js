@@ -1,9 +1,10 @@
 import jwt from 'jsonwebtoken';
+import { isSupabaseConfigured, verifySupabaseBearer } from '../supabase.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'bugbuster-lab-dev-secret-change-in-prod';
 
 /**
- * Signs a JWT session token for the given user record.
+ * Signs a local JWT session token when running in local SQLite mode.
  */
 export function signToken(user) {
   return jwt.sign(
@@ -17,10 +18,40 @@ export function signToken(user) {
   );
 }
 
+async function resolveBearerUser(token) {
+  if (isSupabaseConfigured()) {
+    const { data: authResult, error } = await verifySupabaseBearer(token);
+    if (error || !authResult?.userClaims?.id) {
+      return null;
+    }
+    const claims = authResult.userClaims;
+    const rawMeta = authResult.jwtClaims?.user_metadata || {};
+    return {
+      user: {
+        id: claims.id,
+        email: claims.email || '',
+        name: rawMeta.name || (claims.email ? claims.email.split('@')[0] : 'User'),
+      },
+      authCtx: authResult,
+    };
+  }
+
+  const payload = jwt.verify(token, JWT_SECRET);
+  return {
+    user: {
+      id: payload.sub,
+      email: payload.email,
+      name: payload.name,
+    },
+    authCtx: null,
+  };
+}
+
 /**
- * Express middleware that requires a valid Bearer JWT in the Authorization header.
+ * Express middleware that requires a valid Bearer JWT (verified via @supabase/server
+ * JWKS when Supabase is configured, or local JWT otherwise).
  */
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
 
@@ -29,12 +60,12 @@ export function requireAuth(req, res, next) {
   }
 
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    req.user = {
-      id: payload.sub,
-      email: payload.email,
-      name: payload.name,
-    };
+    const resolved = await resolveBearerUser(token);
+    if (!resolved) {
+      return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+    }
+    req.user = resolved.user;
+    req.supabaseAuth = resolved.authCtx;
     return next();
   } catch {
     return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
@@ -42,21 +73,20 @@ export function requireAuth(req, res, next) {
 }
 
 /**
- * Express middleware that attaches `req.user` if a valid Bearer JWT is present,
- * without blocking anonymous requests.
+ * Express middleware that attaches `req.user` (and `req.supabaseAuth`) if a valid
+ * Bearer JWT is present, without blocking anonymous requests.
  */
-export function optionalAuth(req, _res, next) {
+export async function optionalAuth(req, _res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
 
   if (token) {
     try {
-      const payload = jwt.verify(token, JWT_SECRET);
-      req.user = {
-        id: payload.sub,
-        email: payload.email,
-        name: payload.name,
-      };
+      const resolved = await resolveBearerUser(token);
+      if (resolved) {
+        req.user = resolved.user;
+        req.supabaseAuth = resolved.authCtx;
+      }
     } catch {
       // Ignore invalid optional token and proceed as anonymous
     }

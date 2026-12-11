@@ -1,4 +1,4 @@
-import db from '../db.js';
+import { getStore } from '../store/index.js';
 
 export const FREE_DAILY_LIMIT = 3;
 
@@ -12,6 +12,17 @@ function getNextMidnightUtcIso() {
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0)
   );
   return next.toISOString();
+}
+
+function buildQuotaPayload(usedToday) {
+  const safeUsed = Math.max(0, Number(usedToday) || 0);
+  return {
+    plan: 'free',
+    dailyLimit: FREE_DAILY_LIMIT,
+    usedToday: safeUsed,
+    remainingToday: Math.max(0, FREE_DAILY_LIMIT - safeUsed),
+    resetAt: getNextMidnightUtcIso(),
+  };
 }
 
 /**
@@ -37,38 +48,21 @@ export function getSubjectKey(req) {
   return `ip:${ip}`;
 }
 
-export function getQuotaStatusForSubject(subjectKey) {
+export async function getQuotaStatusForSubject(subjectKey) {
   const today = getTodayUtcDate();
-  const row = db
-    .prepare('SELECT checks_used FROM daily_usage WHERE subject_key = ? AND usage_date = ?')
-    .get(subjectKey, today);
-
-  const usedToday = row ? row.checks_used : 0;
-  const remainingToday = Math.max(0, FREE_DAILY_LIMIT - usedToday);
-
-  return {
-    plan: 'free',
-    dailyLimit: FREE_DAILY_LIMIT,
-    usedToday,
-    remainingToday,
-    resetAt: getNextMidnightUtcIso(),
-  };
+  const store = getStore();
+  const usedToday = await store.getQuotaUsedToday(subjectKey, today);
+  return buildQuotaPayload(usedToday);
 }
 
-export function getQuotaStatus(req) {
+export async function getQuotaStatus(req) {
   return getQuotaStatusForSubject(getSubjectKey(req));
 }
 
-export function consumeCheckQuota(req) {
+export async function consumeCheckQuota(req) {
   const subjectKey = getSubjectKey(req);
   const today = getTodayUtcDate();
-
-  db.prepare(
-    `INSERT INTO daily_usage (subject_key, usage_date, checks_used, updated_at)
-     VALUES (?, ?, 1, datetime('now'))
-     ON CONFLICT(subject_key, usage_date)
-     DO UPDATE SET checks_used = checks_used + 1, updated_at = datetime('now')`
-  ).run(subjectKey, today);
-
-  return getQuotaStatusForSubject(subjectKey);
+  const store = getStore();
+  const usedToday = await store.consumeDailyCheck(subjectKey, today);
+  return buildQuotaPayload(usedToday);
 }

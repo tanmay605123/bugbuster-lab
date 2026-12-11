@@ -1,40 +1,31 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import db from '../db.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { normalizeAndValidateDomain } from '../utils/domain.js';
 import { runWebsiteScan } from '../checks/index.js';
 import { consumeCheckQuota, getQuotaStatus } from '../utils/quota.js';
+import { getStore } from '../store/index.js';
 
 const router = express.Router();
-
-function formatReportRow(row) {
-  return {
-    reportId: row.id,
-    shareToken: row.share_token,
-    domain: row.domain,
-    isSample: Boolean(row.is_sample),
-    testedAt: row.created_at,
-    overallScore: row.overall_score,
-    categoryScores: JSON.parse(row.category_scores),
-    issues: JSON.parse(row.issues),
-    metrics: JSON.parse(row.metrics),
-  };
-}
 
 /**
  * GET /api/quota
  * Returns the caller's remaining daily free checks (out of 3/day).
  */
-router.get('/quota', optionalAuth, (req, res) => {
-  return res.json(getQuotaStatus(req));
+router.get('/quota', optionalAuth, async (req, res) => {
+  try {
+    const quota = await getQuotaStatus(req);
+    return res.json(quota);
+  } catch (err) {
+    console.error('Quota error:', err);
+    return res.status(500).json({ error: 'Could not fetch quota status.' });
+  }
 });
 
 /**
  * POST /api/scan
  * Accepts { domain }, validates the domain, enforces the 3 checks/day free quota,
- * executes live real-time checks, persists the report in SQLite, and returns
- * overall score, category scores, metrics, issues, and updated quota.
+ * executes live real-time checks, persists the report, and returns the report + updated quota.
  */
 router.post('/scan', optionalAuth, async (req, res) => {
   try {
@@ -43,7 +34,7 @@ router.post('/scan', optionalAuth, async (req, res) => {
       return res.status(400).json({ error: check.error });
     }
 
-    const currentQuota = getQuotaStatus(req);
+    const currentQuota = await getQuotaStatus(req);
     if (currentQuota.remainingToday <= 0) {
       return res.status(429).json({
         error:
@@ -58,33 +49,23 @@ router.post('/scan', optionalAuth, async (req, res) => {
       scanResult = await runWebsiteScan(check.domain);
     } catch (scanErr) {
       return res.status(422).json({
-        error: scanErr?.message || `Could not reach ${check.domain}. Check the domain name and try again.`,
+        error:
+          scanErr?.message || `Could not reach ${check.domain}. Check the domain name and try again.`,
       });
     }
 
     const shareToken = crypto.randomBytes(8).toString('hex');
+    const store = getStore();
+    const saved = await store.saveReport(
+      { userId: req.user?.id || null, shareToken, scanResult },
+      req.supabaseAuth
+    );
 
-    const insertResult = db
-      .prepare(
-        `INSERT INTO reports (user_id, share_token, domain, overall_score, category_scores, issues, metrics, is_sample)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        req.user?.id || null,
-        shareToken,
-        scanResult.domain,
-        scanResult.overallScore,
-        JSON.stringify(scanResult.categoryScores),
-        JSON.stringify(scanResult.issues),
-        JSON.stringify(scanResult.metrics),
-        0
-      );
-
-    const quota = consumeCheckQuota(req);
+    const quota = await consumeCheckQuota(req);
 
     return res.json({
-      reportId: insertResult.lastInsertRowid,
-      shareToken,
+      reportId: saved.reportId,
+      shareToken: saved.shareToken,
       quota,
       ...scanResult,
     });
@@ -118,7 +99,7 @@ router.post('/compare', optionalAuth, async (req, res) => {
       validated.push(check.domain);
     }
 
-    const currentQuota = getQuotaStatus(req);
+    const currentQuota = await getQuotaStatus(req);
     if (currentQuota.remainingToday <= 0) {
       return res.status(429).json({
         error:
@@ -137,7 +118,7 @@ router.post('/compare', optionalAuth, async (req, res) => {
       });
     }
 
-    const quota = consumeCheckQuota(req);
+    const quota = await consumeCheckQuota(req);
 
     return res.json({
       isSample: false,
@@ -154,19 +135,18 @@ router.post('/compare', optionalAuth, async (req, res) => {
  * GET /api/reports/:idOrToken
  * Retrieves a saved report by numeric ID or shareToken.
  */
-router.get('/reports/:idOrToken', (req, res) => {
-  const { idOrToken } = req.params;
-  const isNumeric = /^\d+$/.test(idOrToken);
-
-  const row = isNumeric
-    ? db.prepare('SELECT * FROM reports WHERE id = ?').get(Number(idOrToken))
-    : db.prepare('SELECT * FROM reports WHERE share_token = ?').get(idOrToken);
-
-  if (!row) {
-    return res.status(404).json({ error: 'Report not found.' });
+router.get('/reports/:idOrToken', async (req, res) => {
+  try {
+    const store = getStore();
+    const report = await store.getReportByIdOrToken(req.params.idOrToken);
+    if (!report) {
+      return res.status(404).json({ error: 'Report not found.' });
+    }
+    return res.json(report);
+  } catch (err) {
+    console.error('Get report error:', err);
+    return res.status(500).json({ error: 'Could not fetch report.' });
   }
-
-  return res.json(formatReportRow(row));
 });
 
 export default router;

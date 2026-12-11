@@ -1,7 +1,6 @@
 import express from 'express';
-import bcrypt from 'bcrypt';
-import db from '../db.js';
-import { requireAuth, signToken } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/auth.js';
+import { getStore } from '../store/index.js';
 import { getQuotaStatusForSubject } from '../utils/quota.js';
 
 const router = express.Router();
@@ -9,7 +8,8 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * POST /api/auth/signup
- * Creates a new local user account with bcrypt-hashed password and returns a JWT session.
+ * Creates a new user account (in Supabase Auth + profiles when configured, or SQLite)
+ * and returns a session JWT + initial 3-checks/day quota.
  */
 router.post('/signup', async (req, res) => {
   try {
@@ -27,27 +27,19 @@ router.post('/signup', async (req, res) => {
       return res.status(400).json({ error: 'Password must be at least 8 characters.', field: 'password' });
     }
 
-    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
-    if (existing) {
-      return res.status(409).json({ error: 'An account with this email already exists.', field: 'email' });
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10);
-    const result = db
-      .prepare('INSERT INTO users (name, email, password_hash, provider) VALUES (?, ?, ?, ?)')
-      .run(cleanName, cleanEmail, passwordHash, 'local');
-
-    const user = {
-      id: result.lastInsertRowid,
+    const store = getStore();
+    const { token, user } = await store.signupUser({
       name: cleanName,
       email: cleanEmail,
-      provider: 'local',
-    };
+      password,
+    });
 
-    const token = signToken(user);
-    const quota = getQuotaStatusForSubject(`user:${user.id}`);
+    const quota = await getQuotaStatusForSubject(`user:${user.id}`);
     return res.status(201).json({ token, user, quota });
   } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({ error: err.message, field: err.field });
+    }
     console.error('Signup error:', err);
     return res.status(500).json({ error: 'Could not create account. Please try again.' });
   }
@@ -55,7 +47,7 @@ router.post('/signup', async (req, res) => {
 
 /**
  * POST /api/auth/login
- * Authenticates an email + password user and returns a JWT session.
+ * Authenticates an email + password user and returns a session JWT + live quota.
  */
 router.post('/login', async (req, res) => {
   try {
@@ -69,30 +61,14 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ error: 'Please enter your password.', field: 'password' });
     }
 
-    const row = db
-      .prepare('SELECT id, name, email, password_hash, provider FROM users WHERE email = ?')
-      .get(cleanEmail);
-
-    if (!row || !row.password_hash) {
-      return res.status(401).json({ error: 'Incorrect email or password.' });
-    }
-
-    const valid = await bcrypt.compare(password, row.password_hash);
-    if (!valid) {
-      return res.status(401).json({ error: 'Incorrect email or password.' });
-    }
-
-    const user = {
-      id: row.id,
-      name: row.name,
-      email: row.email,
-      provider: row.provider,
-    };
-
-    const token = signToken(user);
-    const quota = getQuotaStatusForSubject(`user:${user.id}`);
+    const store = getStore();
+    const { token, user } = await store.loginUser({ email: cleanEmail, password });
+    const quota = await getQuotaStatusForSubject(`user:${user.id}`);
     return res.json({ token, user, quota });
   } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({ error: err.message, field: err.field });
+    }
     console.error('Login error:', err);
     return res.status(500).json({ error: 'Could not log in. Please try again.' });
   }
@@ -100,31 +76,37 @@ router.post('/login', async (req, res) => {
 
 /**
  * POST /api/auth/google
- * Placeholder endpoint for Google Sign-In (OAuth 2.0 to be configured with Google Client ID).
+ * Placeholder endpoint for Google Sign-In.
  */
 router.post('/google', (_req, res) => {
   return res.status(501).json({
     placeholder: true,
     message:
-      'Google Sign-In is wired as a placeholder in Version 1. Add GOOGLE_CLIENT_ID and OAuth callback verification to enable it, or sign in with email and password.',
+      'Google Sign-In is wired as a placeholder in Version 1. Enable Google OAuth provider in Supabase Auth or sign in with email and password.',
   });
 });
 
 /**
  * GET /api/auth/me
- * Returns the currently authenticated user.
+ * Returns the currently authenticated user and remaining daily quota.
  */
-router.get('/me', requireAuth, (req, res) => {
-  const row = db
-    .prepare('SELECT id, name, email, provider, created_at FROM users WHERE id = ?')
-    .get(req.user.id);
+router.get('/me', requireAuth, async (req, res) => {
+  try {
+    const store = getStore();
+    const row = await store.getUserProfile(req.user.id, req.supabaseAuth);
+    const user = row || {
+      id: req.user.id,
+      name: req.user.name,
+      email: req.user.email,
+      provider: req.supabaseAuth ? 'supabase' : 'local',
+    };
 
-  if (!row) {
-    return res.status(404).json({ error: 'User not found.' });
+    const quota = await getQuotaStatusForSubject(`user:${user.id}`);
+    return res.json({ user, quota });
+  } catch (err) {
+    console.error('Me error:', err);
+    return res.status(500).json({ error: 'Could not load user profile.' });
   }
-
-  const quota = getQuotaStatusForSubject(`user:${row.id}`);
-  return res.json({ user: row, quota });
 });
 
 export default router;

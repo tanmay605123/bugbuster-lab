@@ -3,6 +3,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth.js';
 import scanRoutes from './routes/scan.js';
 import sitesRoutes from './routes/sites.js';
+import { isSupabaseConfigured } from './supabase.js';
 
 const app = express();
 
@@ -15,7 +16,12 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'bugbuster-lab-api', version: '1.0.0' });
+  res.json({
+    ok: true,
+    service: 'bugbuster-lab-api',
+    version: '1.0.0',
+    database: isSupabaseConfigured() ? 'supabase' : 'sqlite',
+  });
 });
 
 app.use('/api/auth', authRoutes);
