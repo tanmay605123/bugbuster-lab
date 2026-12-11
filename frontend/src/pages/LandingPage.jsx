@@ -1,0 +1,369 @@
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import HeroIllustration from '../components/HeroIllustration.jsx';
+import Faq from '../components/Faq.jsx';
+import { validateDomainInput } from '../utils/domain.js';
+
+const TRY_DOMAINS = ['google.com', 'wikipedia.org', 'github.com'];
+
+const FEATURE_CARDS = [
+  {
+    id: 'speed',
+    title: 'Speed',
+    desc: 'Measure Core Web Vitals on mobile and desktop, page weight, scripts, and server response time.',
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M13 2L4 14H12L11 22L20 10H12L13 2Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'seo',
+    title: 'SEO',
+    desc: 'Inspect titles, meta descriptions, headings, canonicals, sitemaps, structured data, and broken links.',
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
+        <path d="M20 20L16.65 16.65" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'security',
+    title: 'Security',
+    desc: 'Check SSL validity and expiry, HSTS, CSP, X-Frame-Options headers, and basic DNS health.',
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M12 3L19 7V12C19 16.5 16 20 12 21C8 20 5 16.5 5 12V7L12 3Z"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      </svg>
+    ),
+  },
+  {
+    id: 'traffic',
+    title: 'Traffic',
+    desc: 'Review estimated monthly visits, channel mix, top landing pages, and top visitor countries.',
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 20V14M10 20V8M16 20V11M22 20V4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+];
+
+const STATS_ITEMS = [
+  { id: 'cats', target: 5, suffix: '', label: 'Test categories', sub: 'Speed, SEO, Security, A11y, Traffic' },
+  { id: 'checks', target: 24, suffix: '+', label: 'Checks per scan', sub: 'Each with plain-English fixes' },
+  { id: 'time', target: 4, suffix: 's', label: 'Target scan time', sub: 'Instant report breakdown' },
+  { id: 'free', target: 3, suffix: '', label: 'Free checks per day', sub: 'No account or install needed' },
+];
+
+const SHOWCASE_TOOLS = {
+  speed: {
+    label: 'Speed',
+    title: 'Spot slow assets before visitors bounce',
+    description:
+      'BugBuster Lab checks mobile and desktop Core Web Vitals, render-blocking scripts, image bloat, and server TTFB — then gives exact steps to shave seconds off load time.',
+    checklist: [
+      'Mobile & desktop LCP, INP, and CLS metrics',
+      'Image weight, script weight, and request breakdown',
+      'Copy-ready fixes for hero images and blocking JS',
+    ],
+  },
+  seo: {
+    label: 'SEO',
+    title: 'Catch invisible ranking blockers early',
+    description:
+      'From missing meta descriptions to broken internal links and multi-hop redirects, every technical SEO issue is explained in plain language.',
+    checklist: [
+      'Title tags, meta descriptions, headings & canonicals',
+      'robots.txt, XML sitemap, Open Graph & JSON-LD checks',
+      'Broken link detection and redirect chain audit',
+    ],
+  },
+  security: {
+    label: 'Security',
+    title: 'Verify SSL and modern browser protections',
+    description:
+      'Keep visitor trust intact by verifying TLS certificate expiry, DNS records, and protective HTTP response headers.',
+    checklist: [
+      'SSL certificate validity and days until expiry',
+      'HSTS, Content-Security-Policy, and X-Frame-Options',
+      'Basic DNS lookup across A, AAAA, and SPF records',
+    ],
+  },
+  traffic: {
+    label: 'Traffic',
+    title: 'See where visitors come from at a glance',
+    description:
+      'Get directional monthly traffic estimates, channel sources, top pages, and leading countries — always clearly labeled as estimates.',
+    checklist: [
+      'Estimated monthly visits and organic vs. direct share',
+      'Top performing landing pages and traffic share',
+      'Top visitor countries with sample-estimate labels',
+    ],
+  },
+};
+
+/**
+ * Animated count-up stat value that respects prefers-reduced-motion.
+ */
+function CountUpStat({ target, suffix }) {
+  const [value, setValue] = useState(0);
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      setValue(target);
+      return undefined;
+    }
+
+    let frame;
+    const duration = 900;
+    const start = performance.now();
+
+    const step = (now) => {
+      const elapsed = now - start;
+      const ratio = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - ratio, 3);
+      setValue(Math.round(target * eased));
+      if (ratio < 1) {
+        frame = requestAnimationFrame(step);
+      }
+    };
+
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+
+  return (
+    <div className="stat-value">
+      {value}
+      {suffix}
+    </div>
+  );
+}
+
+/**
+ * Page 1: BugBuster Lab Landing Page.
+ */
+export default function LandingPage() {
+  const [domainInput, setDomainInput] = useState('');
+  const [domainError, setDomainError] = useState('');
+  const [activeTool, setActiveTool] = useState('speed');
+  const inputRef = useRef(null);
+  const navigate = useNavigate();
+
+  const handleScanSubmit = (e) => {
+    e.preventDefault();
+    const check = validateDomainInput(domainInput);
+    if (!check.valid) {
+      setDomainError(check.error);
+      inputRef.current?.focus();
+      return;
+    }
+    setDomainError('');
+    navigate(`/scan/${encodeURIComponent(check.domain)}`);
+  };
+
+  const handleTryDomain = (domain) => {
+    setDomainInput(domain);
+    setDomainError('');
+    inputRef.current?.focus();
+  };
+
+  const focusHeroInput = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => inputRef.current?.focus(), 250);
+  };
+
+  const toolData = SHOWCASE_TOOLS[activeTool];
+
+  return (
+    <div className="container">
+      {/* Hero Panel */}
+      <section className="hero-panel" aria-labelledby="hero-heading">
+        <div className="hero-badge">Free · 3 checks per day</div>
+
+        <h1 id="hero-heading" className="hero-title">
+          Bust every website bug <span className="hero-title-accent">in seconds</span>
+        </h1>
+
+        <p className="hero-subtitle">
+          Scan any web address for speed, SEO, security, accessibility, and traffic issues — with plain-language steps to fix every single one.
+        </p>
+
+        <form className="scan-form" onSubmit={handleScanSubmit} noValidate>
+          <label htmlFor="hero-domain-input" className="sr-only">
+            Website address to test
+          </label>
+          <div className="scan-input-row">
+            <input
+              ref={inputRef}
+              id="hero-domain-input"
+              type="text"
+              value={domainInput}
+              onChange={(e) => {
+                setDomainInput(e.target.value);
+                if (domainError) setDomainError('');
+              }}
+              placeholder="Enter a web address (e.g. example.com)"
+              className={`input-field ${domainError ? 'input-error' : ''}`}
+              aria-invalid={Boolean(domainError)}
+              aria-describedby={domainError ? 'hero-domain-error' : undefined}
+            />
+            <button type="submit" className="btn btn-primary">
+              Test my website
+            </button>
+          </div>
+          {domainError && (
+            <p id="hero-domain-error" role="alert" className="field-error-text" style={{ textAlign: 'left' }}>
+              {domainError}
+            </p>
+          )}
+        </form>
+
+        <div className="try-row">
+          <span>Try:</span>
+          {TRY_DOMAINS.map((sample) => (
+            <button
+              key={sample}
+              type="button"
+              className="try-chip"
+              onClick={() => handleTryDomain(sample)}
+            >
+              {sample}
+            </button>
+          ))}
+        </div>
+
+        <HeroIllustration />
+      </section>
+
+      {/* Four Feature Cards */}
+      <section className="section" aria-labelledby="features-heading">
+        <h2 id="features-heading" style={{ textAlign: 'center', margin: '0 0 8px', fontSize: '1.65rem' }}>
+          Everything your site needs to stay fast, visible, and safe
+        </h2>
+        <p style={{ textAlign: 'center', margin: '0 auto 28px', maxWidth: 560, color: 'var(--text-slate)' }}>
+          Every scan checks four core pillars plus accessibility, turning technical signals into clear fixes.
+        </p>
+
+        <div className="grid-4-stack">
+          {FEATURE_CARDS.map((card) => (
+            <article key={card.id} className="card card-interactive feature-card">
+              <div className="feature-icon">{card.icon}</div>
+              <h3 style={{ margin: '0 0 6px', fontSize: '1.1rem', fontWeight: 700 }}>{card.title}</h3>
+              <p style={{ margin: 0, color: 'var(--text-slate)', fontSize: '0.92rem' }}>{card.desc}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* Stats Strip with Count-Up Numbers */}
+      <section className="section" style={{ paddingTop: 0 }} aria-label="Scanner highlights">
+        <div className="grid-4-stack">
+          {STATS_ITEMS.map((stat) => (
+            <div key={stat.id} className="card card-interactive stat-card">
+              <CountUpStat target={stat.target} suffix={stat.suffix} />
+              <div className="stat-label">{stat.label}</div>
+              <div className="stat-sub">{stat.sub}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Dark "One scan, four tools" Section */}
+      <section id="tools" className="section" aria-labelledby="tools-heading">
+        <div className="dark-showcase">
+          <div style={{ maxWidth: 620 }}>
+            <span className="pill-tag" style={{ background: 'rgba(255,255,255,0.08)', color: '#A5B4FC', borderColor: 'rgba(255,255,255,0.16)' }}>
+              All-in-one scanner
+            </span>
+            <h2 id="tools-heading" style={{ margin: '12px 0 8px', fontSize: 'clamp(1.5rem, 3.5vw, 2rem)' }}>
+              One scan, four tools
+            </h2>
+            <p style={{ margin: 0, color: '#CBD5E1' }}>
+              Switch between tools below to see what BugBuster Lab checks during each automated website audit.
+            </p>
+          </div>
+
+          <div className="showcase-grid">
+            <div className="showcase-buttons" role="tablist" aria-label="Scanner tools">
+              {Object.entries(SHOWCASE_TOOLS).map(([key, item]) => {
+                const selected = key === activeTool;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    aria-controls={`showcase-panel-${key}`}
+                    className="showcase-tab-btn"
+                    onClick={() => setActiveTool(key)}
+                  >
+                    <span>{item.label}</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              id={`showcase-panel-${activeTool}`}
+              role="tabpanel"
+              className="showcase-panel"
+            >
+              <h3 style={{ margin: '0 0 10px', fontSize: '1.35rem', color: '#FFFFFF' }}>{toolData.title}</h3>
+              <p style={{ margin: 0, color: '#CBD5E1', fontSize: '0.96rem' }}>{toolData.description}</p>
+              <ul className="checklist">
+                {toolData.checklist.map((item) => (
+                  <li key={item}>
+                    <span style={{ color: '#4ADE80', fontWeight: 700 }} aria-hidden="true">
+                      ✓
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ Accordion */}
+      <section className="section" aria-labelledby="faq-heading">
+        <h2 id="faq-heading" style={{ textAlign: 'center', margin: '0 0 8px', fontSize: '1.65rem' }}>
+          Frequently asked questions
+        </h2>
+        <p style={{ textAlign: 'center', margin: 0, color: 'var(--text-slate)' }}>
+          Quick answers about free checks, traffic estimates, and setup.
+        </p>
+        <Faq />
+      </section>
+
+      {/* Closing Banner */}
+      <section className="section" aria-labelledby="closing-heading">
+        <div className="closing-banner">
+          <h2 id="closing-heading" style={{ margin: '0 0 10px', fontSize: 'clamp(1.6rem, 4vw, 2.2rem)' }}>
+            Ready to bust some bugs?
+          </h2>
+          <p style={{ margin: '0 auto 22px', maxWidth: 500, color: '#CBD5E1' }}>
+            Run a free website scan right now and get prioritized, plain-English fixes in seconds.
+          </p>
+          <button type="button" className="btn btn-dark" onClick={focusHeroInput}>
+            Test a website now
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

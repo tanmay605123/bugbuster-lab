@@ -1,0 +1,18 @@
+{
+  "name": "bugbuster-lab-backend",
+  "version": "1.0.0",
+  "description": "BugBuster Lab REST API, SQLite persistence, and modular website check engines",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "better-sqlite3": "^13.2.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2"
+  }
+}

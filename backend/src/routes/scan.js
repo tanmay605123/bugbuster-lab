@@ -1,0 +1,124 @@
+import crypto from 'node:crypto';
+import express from 'express';
+import db from '../db.js';
+import { optionalAuth } from '../middleware/auth.js';
+import { normalizeAndValidateDomain } from '../utils/domain.js';
+import { runWebsiteScan } from '../checks/index.js';
+
+const router = express.Router();
+
+function formatReportRow(row) {
+  return {
+    reportId: row.id,
+    shareToken: row.share_token,
+    domain: row.domain,
+    isSample: Boolean(row.is_sample),
+    testedAt: row.created_at,
+    overallScore: row.overall_score,
+    categoryScores: JSON.parse(row.category_scores),
+    issues: JSON.parse(row.issues),
+    metrics: JSON.parse(row.metrics),
+  };
+}
+
+/**
+ * POST /api/scan
+ * Accepts { domain }, validates the domain, executes the modular checks,
+ * persists the report in SQLite, and returns overall score, category scores,
+ * metrics, and standardized issues array.
+ */
+router.post('/scan', optionalAuth, async (req, res) => {
+  try {
+    const check = normalizeAndValidateDomain(req.body?.domain);
+    if (!check.valid) {
+      return res.status(400).json({ error: check.error });
+    }
+
+    const scanResult = await runWebsiteScan(check.domain);
+    const shareToken = crypto.randomBytes(8).toString('hex');
+
+    const insertResult = db
+      .prepare(
+        `INSERT INTO reports (user_id, share_token, domain, overall_score, category_scores, issues, metrics, is_sample)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        req.user?.id || null,
+        shareToken,
+        scanResult.domain,
+        scanResult.overallScore,
+        JSON.stringify(scanResult.categoryScores),
+        JSON.stringify(scanResult.issues),
+        JSON.stringify(scanResult.metrics),
+        scanResult.isSample ? 1 : 0
+      );
+
+    return res.json({
+      reportId: insertResult.lastInsertRowid,
+      shareToken,
+      ...scanResult,
+    });
+  } catch (err) {
+    console.error('Scan error:', err);
+    return res.status(500).json({ error: 'Failed to scan website. Please try again.' });
+  }
+});
+
+/**
+ * POST /api/compare
+ * Accepts { domains: string[] } (2 to 5 domains), validates each,
+ * and returns side-by-side scan summaries for comparison charts.
+ */
+router.post('/compare', async (req, res) => {
+  try {
+    const rawDomains = req.body?.domains;
+    if (!Array.isArray(rawDomains) || rawDomains.length < 2 || rawDomains.length > 5) {
+      return res.status(400).json({ error: 'Please provide between 2 and 5 websites to compare.' });
+    }
+
+    const validated = [];
+    for (let i = 0; i < rawDomains.length; i += 1) {
+      const check = normalizeAndValidateDomain(rawDomains[i]);
+      if (!check.valid) {
+        return res.status(400).json({
+          error: `Site ${i + 1}: ${check.error}`,
+          index: i,
+        });
+      }
+      validated.push(check.domain);
+    }
+
+    const results = await Promise.all(
+      validated.map((domain) => runWebsiteScan(domain, { varyByDomain: true }))
+    );
+
+    return res.json({
+      isSample: true,
+      results,
+    });
+  } catch (err) {
+    console.error('Compare error:', err);
+    return res.status(500).json({ error: 'Could not compare websites. Please try again.' });
+  }
+});
+
+/**
+ * GET /api/reports/:idOrToken
+ * Retrieves a saved report by numeric ID or shareToken.
+ */
+router.get('/reports/:idOrToken', (req, res) => {
+  const { idOrToken } = req.params;
+  const isNumeric = /^\d+$/.test(idOrToken);
+
+  const row = isNumeric
+    ? db.prepare('SELECT * FROM reports WHERE id = ?').get(Number(idOrToken))
+    : db.prepare('SELECT * FROM reports WHERE share_token = ?').get(idOrToken);
+
+  if (!row) {
+    return res.status(404).json({ error: 'Report not found.' });
+  }
+
+  return res.json(formatReportRow(row));
+});
+
+export default router;

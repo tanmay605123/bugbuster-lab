@@ -1,0 +1,77 @@
+import { useState } from 'react';
+
+const STATUS_LABELS = {
+  pass: 'Pass',
+  warning: 'Warning',
+  fail: 'Fail',
+  sample: 'Sample data',
+};
+
+const CATEGORY_LABELS = {
+  performance: 'Performance',
+  seo: 'SEO',
+  security: 'Security',
+  accessibility: 'Accessibility',
+  traffic: 'Traffic',
+};
+
+/**
+ * Expandable issue card/row displaying issue status (always with text label),
+ * plain-language explanation, impact/effort tags, and an accessible "How to fix" expander.
+ */
+export default function IssueRow({ issue, defaultExpanded = false }) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const statusKey = STATUS_LABELS[issue.status] ? issue.status : 'warning';
+  const panelId = `fix-panel-${issue.id}`;
+
+  return (
+    <article className="card card-interactive issue-card">
+      <div className="issue-header">
+        <div style={{ flex: 1 }}>
+          <div className="issue-meta-row">
+            <span className={`status-badge status-${statusKey}`}>
+              <span className="status-dot" aria-hidden="true" />
+              {STATUS_LABELS[statusKey]}
+            </span>
+            <span className="pill-tag">{CATEGORY_LABELS[issue.category] || issue.category}</span>
+            <span className="pill-tag">Impact: {issue.impact}</span>
+            <span className="pill-tag">Effort: {issue.effort}</span>
+          </div>
+          <h3 style={{ margin: '4px 0 6px', fontSize: '1.05rem', fontWeight: 700 }}>{issue.title}</h3>
+          <p style={{ margin: 0, color: 'var(--text-slate)', fontSize: '0.94rem' }}>{issue.explanation}</p>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-secondary"
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          onClick={() => setExpanded((prev) => !prev)}
+          style={{ flexShrink: 0 }}
+        >
+          <span>{expanded ? 'Hide fix' : 'How to fix'}</span>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+            style={{
+              transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform 0.18s ease',
+            }}
+          >
+            <path d="M6 9L12 15L18 9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+
+      {expanded && (
+        <div id={panelId} className="issue-fix-box">
+          <div style={{ fontWeight: 700, marginBottom: 4, color: 'var(--accent)' }}>How to fix</div>
+          <div>{issue.howToFix}</div>
+        </div>
+      )}
+    </article>
+  );
+}
