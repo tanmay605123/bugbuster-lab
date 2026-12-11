@@ -140,3 +140,13 @@ $$;
 
 revoke all on function public.consume_daily_check(text) from public, anon, authenticated;
 grant execute on function public.consume_daily_check(text) to service_role;
+
+-- Explicit schema, table, and sequence grants (required when auto-grant is disabled)
+grant usage on schema public to anon, authenticated, service_role;
+grant all on table public.profiles, public.saved_sites, public.reports, public.daily_usage to service_role;
+grant usage, select on all sequences in schema public to service_role, authenticated;
+
+grant select, update on table public.profiles to authenticated;
+grant select, insert, update, delete on table public.saved_sites to authenticated;
+grant select, insert, update on table public.reports to authenticated;
+
