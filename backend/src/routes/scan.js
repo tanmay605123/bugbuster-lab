@@ -55,7 +55,7 @@ router.post('/scan', optionalAuth, async (req, res) => {
     }
 
     const shareToken = crypto.randomBytes(8).toString('hex');
-    const store = getStore();
+    const store = await getStore();
     const saved = await store.saveReport(
       { userId: req.user?.id || null, shareToken, scanResult },
       req.supabaseAuth
@@ -137,7 +137,7 @@ router.post('/compare', optionalAuth, async (req, res) => {
  */
 router.get('/reports/:idOrToken', async (req, res) => {
   try {
-    const store = getStore();
+    const store = await getStore();
     const report = await store.getReportByIdOrToken(req.params.idOrToken);
     if (!report) {
       return res.status(404).json({ error: 'Report not found.' });

@@ -4,6 +4,7 @@ import authRoutes from './routes/auth.js';
 import scanRoutes from './routes/scan.js';
 import sitesRoutes from './routes/sites.js';
 import { isSupabaseConfigured } from './supabase.js';
+import { isSupabaseReady } from './store/index.js';
 
 const app = express();
 
@@ -15,12 +16,17 @@ app.use(
 );
 app.use(express.json({ limit: '1mb' }));
 
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
+  const supabaseReady = await isSupabaseReady();
   res.json({
     ok: true,
     service: 'bugbuster-lab-api',
     version: '1.0.0',
-    database: isSupabaseConfigured() ? 'supabase' : 'sqlite',
+    database: supabaseReady
+      ? 'supabase'
+      : isSupabaseConfigured()
+        ? 'sqlite (awaiting supabase tables)'
+        : 'sqlite',
   });
 });
 

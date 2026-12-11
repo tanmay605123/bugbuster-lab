@@ -50,7 +50,7 @@ export function getSubjectKey(req) {
 
 export async function getQuotaStatusForSubject(subjectKey) {
   const today = getTodayUtcDate();
-  const store = getStore();
+  const store = await getStore();
   const usedToday = await store.getQuotaUsedToday(subjectKey, today);
   return buildQuotaPayload(usedToday);
 }
@@ -62,7 +62,7 @@ export async function getQuotaStatus(req) {
 export async function consumeCheckQuota(req) {
   const subjectKey = getSubjectKey(req);
   const today = getTodayUtcDate();
-  const store = getStore();
+  const store = await getStore();
   const usedToday = await store.consumeDailyCheck(subjectKey, today);
   return buildQuotaPayload(usedToday);
 }

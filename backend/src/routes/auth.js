@@ -27,7 +27,7 @@ router.post('/signup', async (req, res) => {
       return res.status(400).json({ error: 'Password must be at least 8 characters.', field: 'password' });
     }
 
-    const store = getStore();
+    const store = await getStore();
     const { token, user } = await store.signupUser({
       name: cleanName,
       email: cleanEmail,
@@ -61,7 +61,7 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ error: 'Please enter your password.', field: 'password' });
     }
 
-    const store = getStore();
+    const store = await getStore();
     const { token, user } = await store.loginUser({ email: cleanEmail, password });
     const quota = await getQuotaStatusForSubject(`user:${user.id}`);
     return res.json({ token, user, quota });
@@ -92,7 +92,7 @@ router.post('/google', (_req, res) => {
  */
 router.get('/me', requireAuth, async (req, res) => {
   try {
-    const store = getStore();
+    const store = await getStore();
     const row = await store.getUserProfile(req.user.id, req.supabaseAuth);
     const user = row || {
       id: req.user.id,

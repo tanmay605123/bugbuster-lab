@@ -14,7 +14,7 @@ const router = express.Router();
  */
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const store = getStore();
+    const store = await getStore();
     const [{ sites, reports }, quota] = await Promise.all([
       store.getSitesAndReports(req.user.id, req.supabaseAuth),
       getQuotaStatus(req),
@@ -40,7 +40,7 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({ error: check.error });
     }
 
-    const store = getStore();
+    const store = await getStore();
     const reportToken = typeof req.body?.reportToken === 'string' ? req.body.reportToken.trim() : '';
     const existingReport = reportToken
       ? await store.getReportForDomainToken(reportToken, check.domain)
@@ -100,7 +100,7 @@ router.post('/', requireAuth, async (req, res) => {
  */
 router.post('/:id/retest', requireAuth, async (req, res) => {
   try {
-    const store = getStore();
+    const store = await getStore();
     const site = await store.getSavedSiteById(req.params.id, req.user.id, req.supabaseAuth);
 
     if (!site) {
@@ -175,7 +175,7 @@ router.post('/:id/retest', requireAuth, async (req, res) => {
  */
 router.delete('/:id', requireAuth, async (req, res) => {
   try {
-    const store = getStore();
+    const store = await getStore();
     const deleted = await store.deleteSavedSite(req.params.id, req.user.id, req.supabaseAuth);
     if (!deleted) {
       return res.status(404).json({ error: 'Saved site not found.' });

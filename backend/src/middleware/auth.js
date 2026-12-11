@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
-import { isSupabaseConfigured, verifySupabaseBearer } from '../supabase.js';
+import { verifySupabaseBearer } from '../supabase.js';
+import { isSupabaseReady } from '../store/index.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'bugbuster-lab-dev-secret-change-in-prod';
 
@@ -19,7 +20,7 @@ export function signToken(user) {
 }
 
 async function resolveBearerUser(token) {
-  if (isSupabaseConfigured()) {
+  if (await isSupabaseReady()) {
     const { data: authResult, error } = await verifySupabaseBearer(token);
     if (error || !authResult?.userClaims?.id) {
       return null;
