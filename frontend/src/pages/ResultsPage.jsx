@@ -4,6 +4,7 @@ import ScoreGauge from '../components/ScoreGauge.jsx';
 import CategoryCard from '../components/CategoryCard.jsx';
 import Tabs from '../components/Tabs.jsx';
 import IssueRow from '../components/IssueRow.jsx';
+import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -13,6 +14,7 @@ const DASHBOARD_TABS = [
   { id: 'performance', label: 'Performance' },
   { id: 'seo', label: 'SEO' },
   { id: 'security', label: 'Security' },
+  { id: 'frontend', label: 'Frontend' },
   { id: 'traffic', label: 'Traffic' },
 ];
 
@@ -169,8 +171,8 @@ export default function ResultsPage() {
         </p>
       )}
 
-      {/* Four category cards sitting in a single row even on mobile */}
-      <div className="score-cards-row" aria-label="Category scores">
+      {/* Five category cards sitting cleanly in a row even on mobile */}
+      <div className="score-cards-row-5" aria-label="Category scores">
         <CategoryCard
           title="Performance"
           score={scores.performance}
@@ -188,6 +190,12 @@ export default function ResultsPage() {
           score={scores.security}
           selected={activeTab === 'security'}
           onClick={() => setActiveTab('security')}
+        />
+        <CategoryCard
+          title="Frontend"
+          score={scores.frontend ?? scores.accessibility}
+          selected={activeTab === 'frontend'}
+          onClick={() => setActiveTab('frontend')}
         />
         <CategoryCard
           title="Traffic"
@@ -243,6 +251,11 @@ export default function ResultsPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Frontend Health Check & Google Gemini Code Generator */}
+        {(activeTab === 'overview' || activeTab === 'frontend') && (
+          <FrontendCodePanel report={report} />
         )}
 
         {/* Real-time Traffic & Popularity signals */}

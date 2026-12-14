@@ -1,5 +1,3 @@
-import { fetchWithTimeout } from '../utils/fetcher.js';
-
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   if (bytes < 1024) return `${bytes} B`;
@@ -7,26 +5,13 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-async function probeImageSize(imgUrl) {
-  try {
-    const res = await fetchWithTimeout(imgUrl, { method: 'HEAD', redirect: 'follow' }, 2500);
-    const len = Number(res.headers.get('content-length'));
-    if (res.ok && Number.isFinite(len) && len > 0) {
-      return { url: imgUrl, bytes: len };
-    }
-  } catch {
-    // Ignore individual asset probe failures
-  }
-  return null;
-}
-
 /**
  * Live Speed & Performance Check Module.
  * Inspects real TTFB, total HTML download duration, HTML size, HTTP compression,
- * caching headers, render-blocking head scripts, stylesheet count, and image asset sizes.
+ * caching headers, render-blocking head scripts, stylesheet count, and probed image sizes.
  */
 export async function runSpeedCheck(snapshot) {
-  const { domain, ttfbMs, totalMs, htmlBytes, headers, $, finalUrl } = snapshot;
+  const { domain, ttfbMs, totalMs, htmlBytes, headers, $, assetAudit } = snapshot;
 
   const headScripts = $('head script[src]').toArray();
   const blockingHeadScripts = headScripts.filter((el) => {
@@ -42,24 +27,8 @@ export async function runSpeedCheck(snapshot) {
     (el) => !el.attribs?.width || !el.attribs?.height
   ).length;
 
-  // Probe up to 4 unique image URLs in parallel to measure real image weights
-  const imageUrls = [];
-  for (const img of images) {
-    const src = img.attribs?.src;
-    if (!src || src.startsWith('data:')) continue;
-    try {
-      const resolved = new URL(src, finalUrl).toString();
-      if (/^https?:\/\//i.test(resolved) && !imageUrls.includes(resolved)) {
-        imageUrls.push(resolved);
-      }
-    } catch {
-      // Ignore malformed src
-    }
-    if (imageUrls.length >= 4) break;
-  }
-
-  const probedImages = (await Promise.all(imageUrls.map(probeImageSize))).filter(Boolean);
-  const largestProbedImage = probedImages.sort((a, b) => b.bytes - a.bytes)[0] || null;
+  const probedImages = (assetAudit?.images || []).filter((img) => img.bytes > 0);
+  const largestProbedImage = [...probedImages].sort((a, b) => b.bytes - a.bytes)[0] || null;
 
   const encoding = headers['content-encoding'] || 'none';
   const isCompressed = /br|gzip|deflate|zstd/i.test(encoding);

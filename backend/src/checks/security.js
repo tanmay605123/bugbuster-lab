@@ -70,8 +70,9 @@ function inspectTlsCertificate(domain) {
  * HTTP->HTTPS redirection, and live DNS / SPF / DMARC records.
  */
 export async function runSecurityCheck(snapshot, dnsResult) {
-  const { domain, headers, usedHttps, httpRedirectsToHttps } = snapshot;
+  const { domain, headers, usedHttps, httpRedirectsToHttps, assetAudit } = snapshot;
   const tlsInfo = await inspectTlsCertificate(domain);
+  const mixedContent = assetAudit?.mixedContent || [];
 
   const hasHsts = Boolean(headers['strict-transport-security']);
   const cspHeader = headers['content-security-policy'] || '';
@@ -138,6 +139,20 @@ export async function runSecurityCheck(snapshot, dnsResult) {
         : `Requests to http://${domain}/ did not return a direct 301/308 redirect to https://.`,
       howToFix:
         'Configure a permanent 301 redirect from http:// to https:// at your CDN, reverse proxy, or web server.',
+      impact: 'High',
+      effort: 'Low',
+    });
+  }
+
+  if (mixedContent.length > 0) {
+    score -= Math.min(20, mixedContent.length * 6);
+    issues.push({
+      id: 'sec-mixed-content',
+      category: 'security',
+      title: `${mixedContent.length} insecure http:// mixed-content resource${mixedContent.length > 1 ? 's' : ''} on HTTPS page`,
+      status: 'fail',
+      explanation: `Found ${mixedContent.length} insecure http:// reference(s) (${mixedContent.slice(0, 3).map((m) => m.url).join(', ')}) inside an HTTPS page, which browsers block or flag as "Not Secure".`,
+      howToFix: 'Update all asset URLs (scripts, stylesheets, images, iframes, form actions) to https://.',
       impact: 'High',
       effort: 'Low',
     });

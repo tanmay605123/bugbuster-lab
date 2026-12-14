@@ -8,6 +8,7 @@
     "vercel-build": "cd frontend && npm install && npm run build"
   },
   "dependencies": {
+    "@google/genai": "^3.9.0",
     "@supabase/server": "^1.10.0",
     "@supabase/supabase-js": "^2.120.0",
     "bcrypt": "^5.1.1",

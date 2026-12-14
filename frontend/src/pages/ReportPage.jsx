@@ -4,6 +4,7 @@ import ScoreGauge from '../components/ScoreGauge.jsx';
 import CategoryCard from '../components/CategoryCard.jsx';
 import Tabs from '../components/Tabs.jsx';
 import IssueRow from '../components/IssueRow.jsx';
+import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
 
@@ -215,6 +216,9 @@ export default function ReportPage() {
           note={getCategoryNote(report, 'accessibility', 'DOM accessibility checks passed.')}
         />
       </div>
+
+      {/* Frontend Health Check & Google Gemini Code Assistant */}
+      <FrontendCodePanel report={report} />
 
       {/* "Fix these first" — 3 numbered priority cards */}
       {topThreeFixes.length > 0 && (

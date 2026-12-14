@@ -49,7 +49,7 @@ export async function runAccessibilityCheck(snapshot) {
     return !text && !aria && !imgAlt;
   });
 
-  // 4. Landmark & heading skips
+  // 4. Landmark, heading skips & duplicate IDs
   const hasMain = $('main, [role="main"]').length > 0;
   const headingLevels = $('h1, h2, h3, h4, h5, h6')
     .toArray()
@@ -59,6 +59,15 @@ export async function runAccessibilityCheck(snapshot) {
     if (headingLevels[i] - headingLevels[i - 1] > 1) {
       skippedHeadings += 1;
     }
+  }
+
+  const seenIds = new Set();
+  const duplicateIds = new Set();
+  for (const el of $('[id]').toArray()) {
+    const idVal = (el.attribs?.id || '').trim();
+    if (!idVal) continue;
+    if (seenIds.has(idVal)) duplicateIds.add(idVal);
+    else seenIds.add(idVal);
   }
 
   let score = 100;
@@ -193,6 +202,20 @@ export async function runAccessibilityCheck(snapshot) {
         ? 'Wrap the primary page content inside a <main> element.'
         : 'Keep heading levels sequential (h1 → h2 → h3) without skipping levels.',
       impact: 'Low',
+      effort: 'Low',
+    });
+  }
+
+  if (duplicateIds.size > 0) {
+    score -= Math.min(10, duplicateIds.size * 3);
+    issues.push({
+      id: 'a11y-duplicate-ids',
+      category: 'accessibility',
+      title: `${duplicateIds.size} duplicate HTML id attribute${duplicateIds.size > 1 ? 's' : ''} found`,
+      status: 'warning',
+      explanation: `Duplicate id values (${Array.from(duplicateIds).slice(0, 4).join(', ')}) break <label for="..."> and aria-labelledby associations for screen readers.`,
+      howToFix: 'Ensure every id attribute in the DOM is unique across the page.',
+      impact: 'Medium',
       effort: 'Low',
     });
   }

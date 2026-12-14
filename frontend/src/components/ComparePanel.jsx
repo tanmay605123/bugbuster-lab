@@ -22,6 +22,7 @@ const CATEGORY_CHARTS = [
   { key: 'performance', label: 'Performance' },
   { key: 'seo', label: 'SEO' },
   { key: 'security', label: 'Security' },
+  { key: 'frontend', label: 'Frontend Health' },
   { key: 'accessibility', label: 'Accessibility' },
   { key: 'traffic', label: 'Traffic & Visibility' },
 ];

@@ -11,6 +11,7 @@ const CATEGORY_LABELS = {
   performance: 'Performance',
   seo: 'SEO',
   security: 'Security',
+  frontend: 'Frontend',
   accessibility: 'Accessibility',
   traffic: 'Traffic',
 };

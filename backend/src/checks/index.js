@@ -3,12 +3,13 @@ import { runSpeedCheck } from './speed.js';
 import { runSeoCheck } from './seo.js';
 import { runSecurityCheck } from './security.js';
 import { runAccessibilityCheck } from './accessibility.js';
+import { runFrontendCheck } from './frontend.js';
 import { runTrafficCheck } from './traffic.js';
 
 /**
  * Runs a 100% real-time live scan against the target domain:
- *   1. Parallel DNS resolution (A, AAAA, MX, TXT/SPF, DMARC) + live HTTP/HTML snapshot
- *   2. Speed, SEO, Security (live TLS + headers + DNS), and Accessibility checks in parallel
+ *   1. Parallel DNS resolution (A, AAAA, MX, TXT/SPF, DMARC) + live HTTP/HTML/Asset snapshot
+ *   2. Speed, SEO, Security (live TLS + headers + DNS), Frontend Health, and Accessibility checks in parallel
  *   3. Traffic & popularity lookup (live Tranco global rank + HTML analytics detection)
  */
 export async function runWebsiteScan(domain) {
@@ -17,10 +18,11 @@ export async function runWebsiteScan(domain) {
     fetchPageSnapshot(domain),
   ]);
 
-  const [speed, seo, security, accessibility] = await Promise.all([
+  const [speed, seo, security, frontend, accessibility] = await Promise.all([
     runSpeedCheck(snapshot),
     runSeoCheck(snapshot),
     runSecurityCheck(snapshot, dnsResult),
+    runFrontendCheck(snapshot),
     runAccessibilityCheck(snapshot),
   ]);
 
@@ -30,15 +32,17 @@ export async function runWebsiteScan(domain) {
     performance: speed.score,
     seo: seo.score,
     security: security.score,
+    frontend: frontend.score,
     accessibility: accessibility.score,
     traffic: traffic.score,
   };
 
-  // Weighted overall score across the 4 primary technical audit categories
+  // Weighted overall score across the core technical & frontend audit categories
   const overallScore = Math.round(
-    speed.score * 0.3 +
-      seo.score * 0.3 +
-      security.score * 0.25 +
+    speed.score * 0.25 +
+      seo.score * 0.25 +
+      security.score * 0.2 +
+      frontend.score * 0.15 +
       accessibility.score * 0.15
   );
 
@@ -46,6 +50,7 @@ export async function runWebsiteScan(domain) {
     ...speed.issues,
     ...seo.issues,
     ...security.issues,
+    ...frontend.issues,
     ...accessibility.issues,
     ...traffic.issues,
   ];
@@ -54,6 +59,7 @@ export async function runWebsiteScan(domain) {
     performance: { label: speed.label, score: speed.score, note: speed.note },
     seo: { label: seo.label, score: seo.score, note: seo.note },
     security: { label: security.label, score: security.score, note: security.note },
+    frontend: { label: frontend.label, score: frontend.score, note: frontend.note },
     accessibility: {
       label: accessibility.label,
       score: accessibility.score,
@@ -66,6 +72,7 @@ export async function runWebsiteScan(domain) {
     performance: speed.metrics,
     seo: seo.metrics,
     security: security.metrics,
+    frontend: frontend.metrics,
     accessibility: accessibility.metrics,
     traffic: traffic.metrics,
   };

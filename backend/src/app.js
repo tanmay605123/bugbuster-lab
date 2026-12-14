@@ -3,6 +3,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth.js';
 import scanRoutes from './routes/scan.js';
 import sitesRoutes from './routes/sites.js';
+import geminiRoutes from './routes/gemini.js';
 import { isSupabaseConfigured } from './supabase.js';
 import { isSupabaseReady } from './store/index.js';
 
@@ -33,6 +34,7 @@ app.get('/api/health', async (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api', scanRoutes);
 app.use('/api/sites', sitesRoutes);
+app.use('/api/frontend-code', geminiRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Endpoint not found.' });

@@ -84,7 +84,6 @@ async function followUrl(startUrl, maxHops = 6) {
       }
       const nextUrl = new URL(location, currentUrl).toString();
       redirectChain.push({ from: currentUrl, to: nextUrl, status: res.status });
-      // Drain body before moving to next hop
       try {
         await res.arrayBuffer();
       } catch {
@@ -115,6 +114,95 @@ async function followUrl(startUrl, maxHops = 6) {
     totalMs,
     html: cappedHtml,
     htmlBytes: Buffer.byteLength(rawText, 'utf8'),
+  };
+}
+
+async function probeAsset(url, kind) {
+  try {
+    let res = await fetchWithTimeout(url, { method: 'HEAD', redirect: 'follow' }, 2500);
+    if (res.status === 405 || res.status === 501) {
+      res = await fetchWithTimeout(url, { method: 'GET', redirect: 'follow' }, 2500);
+    }
+    const bytes = Number(res.headers.get('content-length')) || 0;
+    try {
+      await res.arrayBuffer();
+    } catch {
+      // Ignore drain error
+    }
+    const broken = res.status === 404 || res.status === 410 || res.status >= 500;
+    return { url, kind, status: res.status, ok: res.ok, broken, bytes };
+  } catch (err) {
+    return {
+      url,
+      kind,
+      status: 0,
+      ok: false,
+      broken: false,
+      bytes: 0,
+      error: err?.message || 'Timeout',
+    };
+  }
+}
+
+/**
+ * Probes live frontend assets (scripts, stylesheets, images) and scans for mixed-content http:// references.
+ */
+export async function probePageAssets($, finalUrl, usedHttps) {
+  const collect = (selector, attr, limit) => {
+    const out = [];
+    for (const el of $(selector).toArray()) {
+      const raw = (el.attribs?.[attr] || '').trim();
+      if (!raw || raw.startsWith('data:') || raw.startsWith('blob:')) continue;
+      try {
+        const resolved = new URL(raw, finalUrl).toString();
+        if (/^https?:\/\//i.test(resolved) && !out.includes(resolved)) {
+          out.push(resolved);
+        }
+      } catch {
+        // Ignore invalid URL
+      }
+      if (out.length >= limit) break;
+    }
+    return out;
+  };
+
+  const scriptUrls = collect('script[src]', 'src', 6);
+  const styleUrls = collect('link[rel="stylesheet"][href]', 'href', 5);
+  const imageUrls = collect('img[src]', 'src', 6);
+
+  // Detect mixed-content URLs when page is served over HTTPS
+  const mixedContent = [];
+  if (usedHttps) {
+    const checkMixed = (selector, attr, kind) => {
+      for (const el of $(selector).toArray()) {
+        const raw = (el.attribs?.[attr] || '').trim();
+        if (/^http:\/\//i.test(raw)) {
+          mixedContent.push({ kind, url: raw });
+        }
+      }
+    };
+    checkMixed('script[src]', 'src', 'script');
+    checkMixed('link[rel="stylesheet"][href]', 'href', 'stylesheet');
+    checkMixed('img[src]', 'src', 'image');
+    checkMixed('iframe[src]', 'src', 'iframe');
+    checkMixed('form[action]', 'action', 'form');
+  }
+
+  const [scripts, stylesheets, images] = await Promise.all([
+    Promise.all(scriptUrls.map((u) => probeAsset(u, 'script'))),
+    Promise.all(styleUrls.map((u) => probeAsset(u, 'stylesheet'))),
+    Promise.all(imageUrls.map((u) => probeAsset(u, 'image'))),
+  ]);
+
+  const allProbed = [...scripts, ...stylesheets, ...images];
+  const brokenAssets = allProbed.filter((a) => a.broken);
+
+  return {
+    scripts,
+    stylesheets,
+    images,
+    brokenAssets,
+    mixedContent,
   };
 }
 
@@ -161,6 +249,7 @@ export async function fetchPageSnapshot(domain) {
   }
 
   const $ = cheerio.load(snapshot.html || '');
+  const assetAudit = await probePageAssets($, snapshot.finalUrl, usedHttps);
 
   return {
     domain,
@@ -170,5 +259,6 @@ export async function fetchPageSnapshot(domain) {
     httpRedirectsToHttps,
     ...snapshot,
     $,
+    assetAudit,
   };
 }

@@ -987,9 +987,27 @@ a {
   gap: 8px;
 }
 
+.score-cards-row-5 {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.score-cards-row-5 > * {
+  flex: 1 0 112px;
+}
+
 @media (min-width: 768px) {
   .score-cards-row {
     gap: 16px;
+  }
+  .score-cards-row-5 {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+    overflow-x: visible;
+    padding-bottom: 0;
   }
 }
 
