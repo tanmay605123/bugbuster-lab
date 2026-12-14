@@ -47,6 +47,8 @@ async function fetchSnippetSafe(domain) {
   }
 }
 
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+
 /**
  * GET /api/frontend-code/status
  * Reports whether GEMINI_API_KEY is configured on the backend.
@@ -54,7 +56,7 @@ async function fetchSnippetSafe(domain) {
 router.get('/status', (_req, res) => {
   res.json({
     configured: isGeminiConfigured(),
-    model: 'gemini-3.8-flash',
+    model: GEMINI_MODELS[0],
   });
 });
 
@@ -136,12 +138,31 @@ Requirements for the generated code:
       liveHtmlSnippet: htmlSnippet,
     };
 
-    const interaction = await client.interactions.create({
-      model: 'gemini-3.8-flash',
-      system_instruction: systemInstruction,
-      input: JSON.stringify(promptPayload),
-      store: false,
-    });
+    let interaction = null;
+    let usedModel = GEMINI_MODELS[0];
+    let lastError = null;
+
+    for (const modelName of GEMINI_MODELS) {
+      try {
+        interaction = await client.interactions.create(
+          {
+            model: modelName,
+            system_instruction: systemInstruction,
+            input: JSON.stringify(promptPayload),
+            store: false,
+          },
+          { timeout: 10000 }
+        );
+        usedModel = modelName;
+        break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    if (!interaction) {
+      throw lastError || new Error('Gemini model did not respond.');
+    }
 
     const rawOutput = interaction.output_text || '';
     const parsed = extractJsonFromText(rawOutput);
@@ -149,7 +170,7 @@ Requirements for the generated code:
     if (!parsed || !Array.isArray(parsed.codeFiles)) {
       return res.json({
         configured: true,
-        model: 'gemini-3.8-flash',
+        model: usedModel,
         domain: domainCheck.domain,
         workingProperly: Boolean(frontendMetrics.workingProperly),
         developerVerdict:
@@ -173,7 +194,7 @@ Requirements for the generated code:
 
     return res.json({
       configured: true,
-      model: 'gemini-3.8-flash',
+      model: usedModel,
       domain: domainCheck.domain,
       workingProperly: Boolean(parsed.workingProperly),
       developerVerdict: parsed.developerVerdict || '',

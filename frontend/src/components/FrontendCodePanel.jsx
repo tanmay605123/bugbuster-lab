@@ -166,7 +166,7 @@ export default function FrontendCodePanel({ report }) {
               Get Frontend Fix Code with Google Gemini
             </h3>
             <p style={{ margin: '2px 0 0', fontSize: '0.86rem', color: 'var(--text-slate)' }}>
-              Generates tailored, interactive, accessible frontend code using <code>gemini-3.8-flash</code> from the live bugs found above.
+              Generates tailored, interactive, accessible frontend code using Google Gemini from the live bugs found above.
             </p>
           </div>
           <span className="pill-tag">Powered by Google Gemini</span>
