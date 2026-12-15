@@ -5,6 +5,8 @@ import PageHead from '../components/PageHead.jsx';
 import { apiRequest } from '../utils/api.js';
 import { validateDomainInput } from '../utils/domain.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { hapticError, hapticSuccess, hapticTap } from '../utils/native.js';
+import { saveScanToHistory } from '../utils/secureStorage.js';
 
 /**
  * Page 2: Scanning Screen shown after submitting a web address.
@@ -15,7 +17,7 @@ export default function ScanningPage() {
   const { domain: rawDomain } = useParams();
   const decodedDomain = decodeURIComponent(rawDomain || '');
   const navigate = useNavigate();
-  const { setQuota } = useAuth();
+  const { setQuota, isOnline } = useAuth();
 
   const [currentStep, setCurrentStep] = useState(0);
   const [progress, setProgress] = useState(12);
@@ -23,12 +25,18 @@ export default function ScanningPage() {
   const [quotaBlocked, setQuotaBlocked] = useState(false);
 
   useEffect(() => {
+    if (!isOnline) {
+      setError('You are currently offline. Live scanning requires an internet connection. Open History to view cached reports.');
+      return undefined;
+    }
+
     const check = validateDomainInput(decodedDomain);
     if (!check.valid) {
       setError(check.error);
       return undefined;
     }
 
+    hapticTap('medium');
     let cancelled = false;
     const stepTargets = [
       { step: 0, progress: 20, delay: 0 },
@@ -60,6 +68,8 @@ export default function ScanningPage() {
         if (report.quota) {
           setQuota(report.quota);
         }
+        saveScanToHistory(report);
+        hapticSuccess();
         setCurrentStep(5);
         setProgress(100);
         try {
@@ -81,6 +91,7 @@ export default function ScanningPage() {
           if (err.status === 429 || err.code === 'QUOTA_EXCEEDED') {
             setQuotaBlocked(true);
           }
+          hapticError();
           setError(err.message || 'Could not complete website scan.');
         }
       });
@@ -89,7 +100,7 @@ export default function ScanningPage() {
       cancelled = true;
       timers.forEach((t) => clearTimeout(t));
     };
-  }, [decodedDomain, navigate, setQuota]);
+  }, [decodedDomain, navigate, setQuota, isOnline]);
 
   if (error) {
     return (

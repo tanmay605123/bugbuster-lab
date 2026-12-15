@@ -6,15 +6,19 @@ import Tabs from '../components/Tabs.jsx';
 import IssueRow from '../components/IssueRow.jsx';
 import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
 import PageHead from '../components/PageHead.jsx';
+import BottomSheet from '../components/BottomSheet.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { copyTextNative, hapticTap, shareContentNative } from '../utils/native.js';
+import { getCachedReportByToken, saveScanToHistory } from '../utils/secureStorage.js';
 
 const DASHBOARD_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'performance', label: 'Performance' },
   { id: 'seo', label: 'SEO' },
   { id: 'security', label: 'Security' },
+  { id: 'accessibility', label: 'Accessibility' },
   { id: 'frontend', label: 'Frontend' },
   { id: 'traffic', label: 'Traffic' },
 ];
@@ -28,10 +32,12 @@ export default function ResultsPage() {
   const { token } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, quota } = useAuth();
+  const { user, quota, isOnline } = useAuth();
 
   const [report, setReport] = useState(() => {
     if (location.state?.report) return location.state.report;
+    const offlineMatch = getCachedReportByToken(token);
+    if (offlineMatch) return offlineMatch;
     try {
       const cached = sessionStorage.getItem(`bugbuster_report_${token}`);
       return cached ? JSON.parse(cached) : null;
@@ -44,13 +50,24 @@ export default function ResultsPage() {
   const [activeTab, setActiveTab] = useState('overview');
   const [saveMessage, setSaveMessage] = useState('');
   const [savingSite, setSavingSite] = useState(false);
+  const [selectedIssue, setSelectedIssue] = useState(null);
+  const [sheetCopied, setSheetCopied] = useState(false);
 
   useEffect(() => {
-    if (report) return;
+    if (report) {
+      saveScanToHistory(report);
+      return;
+    }
+    if (!isOnline) {
+      setLoading(false);
+      setError('You are offline and this report is not saved in your local cache yet.');
+      return;
+    }
     setLoading(true);
     apiRequest(`/api/reports/${encodeURIComponent(token)}`)
       .then((data) => {
         setReport(data);
+        saveScanToHistory(data);
         try {
           sessionStorage.setItem(`bugbuster_report_${token}`, JSON.stringify(data));
         } catch {
@@ -59,7 +76,20 @@ export default function ResultsPage() {
       })
       .catch((err) => setError(err.message || 'Report not found.'))
       .finally(() => setLoading(false));
-  }, [token, report]);
+  }, [token, report, isOnline]);
+
+  const handleShare = async () => {
+    hapticTap('light');
+    const url = `https://bugbuster-lab.vercel.app/report/${report.shareToken}`;
+    const res = await shareContentNative({
+      title: `BugBuster Lab report for ${report.domain}`,
+      text: `${report.domain} scored ${report.overallScore}/100 on BugBuster Lab.`,
+      url,
+    });
+    if (res.copied) {
+      setSaveMessage('Report share link copied to clipboard.');
+    }
+  };
 
   const handleSaveSite = async () => {
     if (!user) {
@@ -150,16 +180,26 @@ export default function ResultsPage() {
         </div>
 
         <div className="header-actions no-print">
-          <Link to="/" className="btn btn-secondary">
+          <Link to="/" className="btn btn-secondary" onClick={() => hapticTap('light')}>
             Test another site
           </Link>
-          <Link to={`/report/${report.shareToken}`} state={{ report }} className="btn btn-secondary">
+          <Link to={`/report/${report.shareToken}`} state={{ report }} className="btn btn-secondary" onClick={() => hapticTap('light')}>
             Full report
           </Link>
-          <button type="button" className="btn btn-secondary" onClick={handleSaveSite} disabled={savingSite}>
+          <button type="button" className="btn btn-secondary" onClick={handleShare}>
+            Share
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={handleSaveSite} disabled={savingSite || !isOnline}>
             {savingSite ? 'Saving…' : user ? 'Save site' : 'Sign in to save'}
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => exportReportPdf(report)}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              hapticTap('light');
+              exportReportPdf(report);
+            }}
+          >
             Export PDF
           </button>
         </div>
@@ -181,37 +221,61 @@ export default function ResultsPage() {
         </p>
       )}
 
-      {/* Five category cards sitting cleanly in a row even on mobile */}
-      <div className="score-cards-row-5" aria-label="Category scores">
+      {/* Six category cards sitting cleanly in a 2-column grid on mobile */}
+      <div className="score-cards-row-5 score-cards-row-6" aria-label="Category scores">
         <CategoryCard
           title="Performance"
           score={scores.performance}
           selected={activeTab === 'performance'}
-          onClick={() => setActiveTab('performance')}
+          onClick={() => {
+            hapticTap('light');
+            setActiveTab('performance');
+          }}
         />
         <CategoryCard
           title="SEO"
           score={scores.seo}
           selected={activeTab === 'seo'}
-          onClick={() => setActiveTab('seo')}
+          onClick={() => {
+            hapticTap('light');
+            setActiveTab('seo');
+          }}
         />
         <CategoryCard
           title="Security"
           score={scores.security}
           selected={activeTab === 'security'}
-          onClick={() => setActiveTab('security')}
+          onClick={() => {
+            hapticTap('light');
+            setActiveTab('security');
+          }}
+        />
+        <CategoryCard
+          title="Accessibility"
+          score={scores.accessibility}
+          selected={activeTab === 'accessibility'}
+          onClick={() => {
+            hapticTap('light');
+            setActiveTab('accessibility');
+          }}
         />
         <CategoryCard
           title="Frontend"
           score={scores.frontend ?? scores.accessibility}
           selected={activeTab === 'frontend'}
-          onClick={() => setActiveTab('frontend')}
+          onClick={() => {
+            hapticTap('light');
+            setActiveTab('frontend');
+          }}
         />
         <CategoryCard
           title="Traffic"
           score={scores.traffic}
           selected={activeTab === 'traffic'}
-          onClick={() => setActiveTab('traffic')}
+          onClick={() => {
+            hapticTap('light');
+            setActiveTab('traffic');
+          }}
         />
       </div>
 
@@ -321,10 +385,53 @@ export default function ResultsPage() {
         {/* Issues list */}
         <div className="issues-list">
           {visibleIssues.map((issue) => (
-            <IssueRow key={issue.id} issue={issue} />
+            <IssueRow
+              key={issue.id}
+              issue={issue}
+              onOpenSheet={(item) => {
+                setSheetCopied(false);
+                setSelectedIssue(item);
+              }}
+            />
           ))}
         </div>
       </div>
+
+      <BottomSheet
+        isOpen={Boolean(selectedIssue)}
+        onClose={() => setSelectedIssue(null)}
+        title={selectedIssue?.title || 'Issue details'}
+      >
+        {selectedIssue && (
+          <div>
+            <div className="issue-meta-row" style={{ marginBottom: 12 }}>
+              <span className={`status-badge status-${selectedIssue.status || 'warning'}`}>
+                <span className="status-dot" aria-hidden="true" />
+                {selectedIssue.status}
+              </span>
+              <span className="pill-tag">Impact: {selectedIssue.impact}</span>
+              <span className="pill-tag">Effort: {selectedIssue.effort}</span>
+            </div>
+            <p style={{ margin: '0 0 14px', color: 'var(--text-slate)' }}>{selectedIssue.explanation}</p>
+            <div className="issue-fix-box" style={{ marginBottom: 16 }}>
+              <div style={{ fontWeight: 700, marginBottom: 6, color: 'var(--accent)' }}>How to fix</div>
+              <div>{selectedIssue.howToFix}</div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ width: '100%' }}
+              onClick={async () => {
+                hapticTap('light');
+                await copyTextNative(`${selectedIssue.title}\n\nHow to fix:\n${selectedIssue.howToFix}`);
+                setSheetCopied(true);
+              }}
+            >
+              {sheetCopied ? 'Fix instructions copied!' : 'Copy fix instructions'}
+            </button>
+          </div>
+        )}
+      </BottomSheet>
     </div>
   );
 }

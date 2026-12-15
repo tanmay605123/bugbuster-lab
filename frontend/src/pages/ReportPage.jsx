@@ -8,6 +8,9 @@ import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
 import PageHead from '../components/PageHead.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { hapticTap, shareContentNative } from '../utils/native.js';
+import { getCachedReportByToken, saveScanToHistory } from '../utils/secureStorage.js';
 
 function buildPlainWordsSummary(report) {
   const scores = report.categoryScores || {};
@@ -59,9 +62,12 @@ function getCategoryNote(report, key, fallback) {
 export default function ReportPage() {
   const { token } = useParams();
   const location = useLocation();
+  const { isOnline } = useAuth();
 
   const [report, setReport] = useState(() => {
     if (location.state?.report) return location.state.report;
+    const offlineMatch = getCachedReportByToken(token);
+    if (offlineMatch) return offlineMatch;
     try {
       const cached = sessionStorage.getItem(`bugbuster_report_${token}`);
       return cached ? JSON.parse(cached) : null;
@@ -75,13 +81,24 @@ export default function ReportPage() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (report) return;
+    if (report) {
+      saveScanToHistory(report);
+      return;
+    }
+    if (!isOnline) {
+      setLoading(false);
+      setError('You are offline and this report is not cached on this device.');
+      return;
+    }
     setLoading(true);
     apiRequest(`/api/reports/${encodeURIComponent(token)}`)
-      .then((data) => setReport(data))
+      .then((data) => {
+        setReport(data);
+        saveScanToHistory(data);
+      })
       .catch((err) => setError(err.message || 'Report not found.'))
       .finally(() => setLoading(false));
-  }, [token, report]);
+  }, [token, report, isOnline]);
 
   const { allIssues, toFixIssues, passedIssues, topThreeFixes } = useMemo(() => {
     const list = report?.issues || [];
@@ -105,13 +122,16 @@ export default function ReportPage() {
   }, [report]);
 
   const handleShare = async () => {
-    const shareUrl = `${window.location.origin}/report/${report.shareToken}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    hapticTap('light');
+    const shareUrl = `https://bugbuster-lab.vercel.app/report/${report.shareToken}`;
+    const res = await shareContentNative({
+      title: `BugBuster Lab report for ${report.domain}`,
+      text: `${report.domain} scored ${report.overallScore}/100 on BugBuster Lab.`,
+      url: shareUrl,
+    });
+    if (res.copied || res.shared) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(true);
     }
   };
 

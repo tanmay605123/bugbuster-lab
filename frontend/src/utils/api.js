@@ -1,57 +1,65 @@
-const TOKEN_KEY = 'bugbuster_token';
-const CLIENT_ID_KEY = 'bugbuster_client_id';
+import { Capacitor } from '@capacitor/core';
+import {
+  getAuthToken,
+  getAuthTokenSync,
+  getClientIdSync,
+  setAuthToken,
+} from './secureStorage.js';
 
-export function getClientId() {
-  try {
-    let id = localStorage.getItem(CLIENT_ID_KEY);
-    if (!id) {
-      id =
-        typeof crypto !== 'undefined' && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `bb_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-      localStorage.setItem(CLIENT_ID_KEY, id);
-    }
-    return id;
-  } catch {
-    return 'guest_default';
-  }
+const HOSTED_API_ORIGIN = 'https://bugbuster-lab.vercel.app';
+
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  (Capacitor.isNativePlatform() ? HOSTED_API_ORIGIN : '')
+).replace(/\/$/, '');
+
+export function buildApiUrl(path) {
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
 export function getStoredToken() {
-  try {
-    return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || null;
-  } catch {
-    return null;
-  }
+  return getAuthTokenSync();
 }
 
-export function setStoredToken(token, remember = true) {
-  try {
-    localStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(TOKEN_KEY);
-    if (token) {
-      (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
-    }
-  } catch {
-    // Ignore storage errors
-  }
+export async function setStoredToken(token, remember = true) {
+  await setAuthToken(token, remember);
 }
 
-export async function apiRequest(path, { method = 'GET', body, token } = {}) {
-  const authToken = token !== undefined ? token : getStoredToken();
+export async function apiRequest(path, { method = 'GET', body, token, timeoutMs = 20000 } = {}) {
+  const authToken = token !== undefined ? token : await getAuthToken();
   const headers = {
     'Content-Type': 'application/json',
-    'X-Client-Id': getClientId(),
+    'X-Client-Id': getClientIdSync(),
   };
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
   }
 
-  const res = await fetch(path, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let res;
+  try {
+    res = await fetch(buildApiUrl(path), {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (networkErr) {
+    clearTimeout(timer);
+    if (networkErr?.name === 'AbortError') {
+      const err = new Error('The request timed out. Please check your connection and try again.');
+      err.status = 408;
+      throw err;
+    }
+    const err = new Error('Network unavailable. Check your internet connection and try again.');
+    err.status = 0;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

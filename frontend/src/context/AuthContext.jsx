@@ -1,5 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiRequest, getStoredToken, setStoredToken } from '../utils/api.js';
+import { apiRequest, setStoredToken } from '../utils/api.js';
+import { getAuthToken, initSecureStorage } from '../utils/secureStorage.js';
+import {
+  checkNetworkOnline,
+  hideNativeSplash,
+  isNativeApp,
+  openExternalUrl,
+  subscribeNetworkChanges,
+} from '../utils/native.js';
 
 const DEFAULT_QUOTA = {
   plan: 'free',
@@ -12,6 +20,7 @@ const DEFAULT_QUOTA = {
 const AuthContext = createContext({
   user: null,
   quota: DEFAULT_QUOTA,
+  isOnline: true,
   loading: true,
   setQuota: () => {},
   refreshQuota: async () => {},
@@ -25,6 +34,7 @@ const AuthContext = createContext({
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [quota, setQuota] = useState(DEFAULT_QUOTA);
+  const [isOnline, setIsOnline] = useState(true);
   const [loading, setLoading] = useState(true);
 
   const refreshQuota = useCallback(async (overrideToken) => {
@@ -39,27 +49,42 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    const token = getStoredToken();
-    if (!token) {
-      refreshQuota(null).finally(() => setLoading(false));
-      return;
-    }
+    checkNetworkOnline().then(setIsOnline);
+    const unsub = subscribeNetworkChanges(setIsOnline);
+    return unsub;
+  }, []);
 
-    apiRequest('/api/auth/me', { token })
-      .then((data) => {
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      await initSecureStorage();
+      const token = await getAuthToken();
+      if (!token) {
+        await refreshQuota(null);
+        return;
+      }
+
+      try {
+        const data = await apiRequest('/api/auth/me', { token });
+        if (!active) return;
         setUser(data.user || null);
-        if (data.quota) {
-          setQuota(data.quota);
+        if (data.quota) setQuota(data.quota);
+      } catch (err) {
+        // Keep session if offline (status 0/408), clear only on 401
+        if (err?.status === 401) {
+          await setStoredToken(null);
+          if (active) setUser(null);
+          await refreshQuota(null);
         }
-      })
-      .catch(() => {
-        setStoredToken(null);
-        setUser(null);
-        return refreshQuota(null);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+      }
+    })().finally(() => {
+      if (active) setLoading(false);
+      hideNativeSplash();
+    });
+
+    return () => {
+      active = false;
+    };
   }, [refreshQuota]);
 
   const login = async ({ email, password, remember = true }) => {
@@ -67,7 +92,7 @@ export function AuthProvider({ children }) {
       method: 'POST',
       body: { email, password },
     });
-    setStoredToken(data.token, remember);
+    await setStoredToken(data.token, remember);
     setUser(data.user);
     if (data.quota) {
       setQuota(data.quota);
@@ -82,7 +107,7 @@ export function AuthProvider({ children }) {
       method: 'POST',
       body: { name, email, password },
     });
-    setStoredToken(data.token, true);
+    await setStoredToken(data.token, true);
     setUser(data.user);
     if (data.quota) {
       setQuota(data.quota);
@@ -100,7 +125,7 @@ export function AuthProvider({ children }) {
     }
     if (!cfg.googleEnabled) {
       throw new Error(
-        'Google Sign-In is wired, but the Google provider is currently disabled in Supabase. Enable Google in Supabase Dashboard → Authentication → Providers → Google (with your Google OAuth Client ID & Secret) to let users sign in with Google.'
+        'Google Sign-In is disabled in Supabase Auth settings. Enable Google provider to continue.'
       );
     }
 
@@ -109,10 +134,14 @@ export function AuthProvider({ children }) {
       throw new Error('Could not initialize Google Sign-In client.');
     }
 
-    const { error } = await supabase.auth.signInWithOAuth({
+    const native = isNativeApp();
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: native
+          ? 'com.bugbusterlab.app://auth/callback'
+          : `${window.location.origin}/auth/callback`,
+        skipBrowserRedirect: native,
         queryParams: {
           prompt: 'select_account',
         },
@@ -120,6 +149,9 @@ export function AuthProvider({ children }) {
     });
     if (error) {
       throw new Error(error.message || 'Could not start Google Sign-In.');
+    }
+    if (native && data?.url) {
+      await openExternalUrl(data.url);
     }
   };
 
@@ -152,7 +184,7 @@ export function AuthProvider({ children }) {
       throw new Error('Could not verify your Google sign-in session. Please try again.');
     }
 
-    setStoredToken(session.access_token, true);
+    await setStoredToken(session.access_token, true);
     const synced = await apiRequest('/api/auth/google/sync', {
       method: 'POST',
       token: session.access_token,
@@ -179,6 +211,7 @@ export function AuthProvider({ children }) {
       value={{
         user,
         quota,
+        isOnline,
         loading,
         setQuota,
         refreshQuota,

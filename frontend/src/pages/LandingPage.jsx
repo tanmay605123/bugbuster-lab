@@ -5,6 +5,7 @@ import Faq from '../components/Faq.jsx';
 import PageHead from '../components/PageHead.jsx';
 import { validateDomainInput } from '../utils/domain.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { hapticTap } from '../utils/native.js';
 
 const TRY_DOMAINS = ['google.com', 'wikipedia.org', 'github.com'];
 
@@ -163,13 +164,17 @@ export default function LandingPage() {
   const [activeTool, setActiveTool] = useState('speed');
   const inputRef = useRef(null);
   const navigate = useNavigate();
-  const { quota } = useAuth();
+  const { quota, isOnline } = useAuth();
 
   const remaining = quota?.remainingToday ?? 3;
   const dailyLimit = quota?.dailyLimit ?? 3;
 
   const handleScanSubmit = (e) => {
     e.preventDefault();
+    if (!isOnline) {
+      setDomainError('You are offline. Connect to the internet to run a live scan, or view cached scans in History.');
+      return;
+    }
     if (remaining <= 0) {
       setDomainError(
         `You have used all ${dailyLimit} free checks for today. Upgrade to Pro for 100 checks/day or try again tomorrow.`
@@ -178,15 +183,18 @@ export default function LandingPage() {
     }
     const check = validateDomainInput(domainInput);
     if (!check.valid) {
+      hapticTap('light');
       setDomainError(check.error);
       inputRef.current?.focus();
       return;
     }
+    hapticTap('medium');
     setDomainError('');
     navigate(`/scan/${encodeURIComponent(check.domain)}`);
   };
 
   const handleTryDomain = (domain) => {
+    hapticTap('light');
     setDomainInput(domain);
     setDomainError('');
     inputRef.current?.focus();
@@ -234,13 +242,16 @@ export default function LandingPage() {
                 setDomainInput(e.target.value);
                 if (domainError) setDomainError('');
               }}
+              onFocus={() => {
+                inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}
               placeholder="Enter a web address (e.g. example.com)"
               className={`input-field ${domainError ? 'input-error' : ''}`}
               aria-invalid={Boolean(domainError)}
               aria-describedby={domainError ? 'hero-domain-error' : undefined}
             />
-            <button type="submit" className="btn btn-primary">
-              Test my website
+            <button type="submit" className="btn btn-primary" disabled={!isOnline}>
+              {isOnline ? 'Test my website' : 'Offline — Connect to scan'}
             </button>
           </div>
           {domainError && (

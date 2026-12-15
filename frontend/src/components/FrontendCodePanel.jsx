@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { apiRequest } from '../utils/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { copyTextNative, hapticError, hapticSuccess, hapticTap } from '../utils/native.js';
 
 const QUICK_PROMPTS = [
   'Fix all detected frontend bugs and make UI 100% responsive & interactive',
@@ -14,6 +16,7 @@ const QUICK_PROMPTS = [
  */
 export default function FrontendCodePanel({ report }) {
   const fe = report?.metrics?.frontend;
+  const { isOnline } = useAuth();
   const feIssues = (report?.issues || []).filter(
     (i) => i.category === 'frontend' && (i.status === 'fail' || i.status === 'warning')
   );
@@ -30,6 +33,11 @@ export default function FrontendCodePanel({ report }) {
 
   const handleGenerate = async (e) => {
     e.preventDefault();
+    if (!isOnline) {
+      setError('Code generation requires an internet connection.');
+      return;
+    }
+    hapticTap('medium');
     setLoading(true);
     setError('');
     try {
@@ -42,8 +50,10 @@ export default function FrontendCodePanel({ report }) {
           report,
         },
       });
+      hapticSuccess();
       setGeminiResult(data);
     } catch (err) {
+      hapticError();
       setError(err.message || 'Could not generate frontend code right now.');
     } finally {
       setLoading(false);
@@ -51,13 +61,10 @@ export default function FrontendCodePanel({ report }) {
   };
 
   const handleCopy = async (code, idx) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopiedIdx(idx);
-      setTimeout(() => setCopiedIdx(null), 2200);
-    } catch {
-      setCopiedIdx(idx);
-    }
+    hapticTap('light');
+    await copyTextNative(code);
+    setCopiedIdx(idx);
+    setTimeout(() => setCopiedIdx(null), 2200);
   };
 
   return (
