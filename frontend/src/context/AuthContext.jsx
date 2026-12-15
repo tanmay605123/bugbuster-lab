@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest, getStoredToken, setStoredToken } from '../utils/api.js';
-import { getAuthConfig, getBrowserSupabase } from '../utils/supabaseClient.js';
 
 const DEFAULT_QUOTA = {
   plan: 'free',
@@ -94,6 +93,7 @@ export function AuthProvider({ children }) {
   };
 
   const signInWithGoogle = async () => {
+    const { getAuthConfig, getBrowserSupabase } = await import('../utils/supabaseClient.js');
     const cfg = await getAuthConfig({ forceRefresh: true });
     if (!cfg?.supabaseEnabled) {
       throw new Error('Supabase Auth is not configured on the server.');
@@ -124,6 +124,7 @@ export function AuthProvider({ children }) {
   };
 
   const completeGoogleSession = useCallback(async () => {
+    const { getBrowserSupabase } = await import('../utils/supabaseClient.js');
     const supabase = await getBrowserSupabase();
     if (!supabase) {
       throw new Error('Supabase client is not configured.');
@@ -166,7 +167,8 @@ export function AuthProvider({ children }) {
   const logout = () => {
     setStoredToken(null);
     setUser(null);
-    getBrowserSupabase()
+    import('../utils/supabaseClient.js')
+      .then(({ getBrowserSupabase }) => getBrowserSupabase())
       .then((sb) => sb?.auth?.signOut())
       .catch(() => {});
     refreshQuota(null);
