@@ -27,11 +27,16 @@ async function resolveBearerUser(token) {
     }
     const claims = authResult.userClaims;
     const rawMeta = authResult.jwtClaims?.user_metadata || {};
+    const appMeta = authResult.jwtClaims?.app_metadata || {};
     return {
       user: {
         id: claims.id,
         email: claims.email || '',
-        name: rawMeta.name || (claims.email ? claims.email.split('@')[0] : 'User'),
+        name:
+          rawMeta.full_name ||
+          rawMeta.name ||
+          (claims.email ? claims.email.split('@')[0] : 'User'),
+        provider: appMeta.provider || 'supabase',
       },
       authCtx: authResult,
     };

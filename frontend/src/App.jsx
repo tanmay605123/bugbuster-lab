@@ -11,6 +11,7 @@ import ResultsPage from './pages/ResultsPage.jsx';
 import ReportPage from './pages/ReportPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import SignupPage from './pages/SignupPage.jsx';
+import AuthCallbackPage from './pages/AuthCallbackPage.jsx';
 import ComparePage from './pages/ComparePage.jsx';
 import PricingPage from './pages/PricingPage.jsx';
 import MySitesPage from './pages/MySitesPage.jsx';
@@ -32,6 +33,7 @@ export default function App() {
                   <Route path="/report/:token" element={<ReportPage />} />
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/signup" element={<SignupPage />} />
+                  <Route path="/auth/callback" element={<AuthCallbackPage />} />
                   <Route path="/compare" element={<ComparePage />} />
                   <Route path="/pricing" element={<PricingPage />} />
                   <Route path="/my-sites" element={<MySitesPage />} />

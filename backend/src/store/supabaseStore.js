@@ -78,6 +78,15 @@ export const supabaseStore = {
     };
   },
 
+  async syncOAuthProfile({ id, name, email }) {
+    const admin = getSupabaseAdminClient();
+    const { error } = await admin
+      .from('profiles')
+      .upsert({ id, name, email }, { onConflict: 'id' });
+    if (error) throw error;
+    return { id, name, email, provider: 'google' };
+  },
+
   async getUserProfile(userId, authCtx) {
     const client = authCtx ? getSupabaseUserClient(authCtx) : getSupabaseAdminClient();
     const { data: profile } = await client

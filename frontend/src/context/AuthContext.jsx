@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest, getStoredToken, setStoredToken } from '../utils/api.js';
+import { getAuthConfig, getBrowserSupabase } from '../utils/supabaseClient.js';
 
 const DEFAULT_QUOTA = {
   plan: 'free',
@@ -17,6 +18,8 @@ const AuthContext = createContext({
   refreshQuota: async () => {},
   login: async () => {},
   signup: async () => {},
+  signInWithGoogle: async () => {},
+  completeGoogleSession: async () => {},
   logout: () => {},
 });
 
@@ -90,15 +93,99 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const signInWithGoogle = async () => {
+    const cfg = await getAuthConfig({ forceRefresh: true });
+    if (!cfg?.supabaseEnabled) {
+      throw new Error('Supabase Auth is not configured on the server.');
+    }
+    if (!cfg.googleEnabled) {
+      throw new Error(
+        'Google Sign-In is wired, but the Google provider is currently disabled in Supabase. Enable Google in Supabase Dashboard → Authentication → Providers → Google (with your Google OAuth Client ID & Secret) to let users sign in with Google.'
+      );
+    }
+
+    const supabase = await getBrowserSupabase();
+    if (!supabase) {
+      throw new Error('Could not initialize Google Sign-In client.');
+    }
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+        queryParams: {
+          prompt: 'select_account',
+        },
+      },
+    });
+    if (error) {
+      throw new Error(error.message || 'Could not start Google Sign-In.');
+    }
+  };
+
+  const completeGoogleSession = useCallback(async () => {
+    const supabase = await getBrowserSupabase();
+    if (!supabase) {
+      throw new Error('Supabase client is not configured.');
+    }
+
+    const url = new URL(window.location.href);
+    const errDesc = url.searchParams.get('error_description') || url.searchParams.get('error');
+    if (errDesc) {
+      throw new Error(errDesc);
+    }
+
+    const code = url.searchParams.get('code');
+    let session = null;
+
+    const { data: initial } = await supabase.auth.getSession();
+    session = initial?.session || null;
+
+    if (!session && code) {
+      const { data: exchanged, error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+      if (exErr) throw new Error(exErr.message);
+      session = exchanged?.session || null;
+    }
+
+    if (!session?.access_token) {
+      throw new Error('Could not verify your Google sign-in session. Please try again.');
+    }
+
+    setStoredToken(session.access_token, true);
+    const synced = await apiRequest('/api/auth/google/sync', {
+      method: 'POST',
+      token: session.access_token,
+    });
+    setUser(synced.user);
+    if (synced.quota) {
+      setQuota(synced.quota);
+    }
+    return synced.user;
+  }, []);
+
   const logout = () => {
     setStoredToken(null);
     setUser(null);
+    getBrowserSupabase()
+      .then((sb) => sb?.auth?.signOut())
+      .catch(() => {});
     refreshQuota(null);
   };
 
   return (
     <AuthContext.Provider
-      value={{ user, quota, loading, setQuota, refreshQuota, login, signup, logout }}
+      value={{
+        user,
+        quota,
+        loading,
+        setQuota,
+        refreshQuota,
+        login,
+        signup,
+        signInWithGoogle,
+        completeGoogleSession,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>

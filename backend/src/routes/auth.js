@@ -1,10 +1,62 @@
 import express from 'express';
 import { requireAuth } from '../middleware/auth.js';
-import { getStore } from '../store/index.js';
+import { getStore, isSupabaseReady } from '../store/index.js';
 import { getQuotaStatusForSubject } from '../utils/quota.js';
 
 const router = express.Router();
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function fetchSupabaseGoogleStatus(url, publishableKey) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(`${url}/auth/v1/settings`, {
+      headers: { apikey: publishableKey },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data?.external?.google);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * GET /api/auth/config
+ * Returns public Supabase OAuth client config (URL, publishable key, and whether Google
+ * provider is enabled in Supabase Auth settings). Never exposes secret keys.
+ */
+router.get('/config', async (_req, res) => {
+  try {
+    const ready = await isSupabaseReady();
+    const url = (process.env.SUPABASE_URL || '').trim();
+    const publishableKey = (
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      process.env.SUPABASE_PUBLISHABLE_KEYS ||
+      ''
+    ).trim();
+
+    if (!ready || !url || !publishableKey) {
+      return res.json({
+        supabaseEnabled: false,
+        googleEnabled: false,
+      });
+    }
+
+    const googleEnabled = await fetchSupabaseGoogleStatus(url, publishableKey);
+    return res.json({
+      supabaseEnabled: true,
+      url,
+      publishableKey,
+      googleEnabled,
+    });
+  } catch (err) {
+    console.error('Auth config error:', err);
+    return res.json({ supabaseEnabled: false, googleEnabled: false });
+  }
+});
 
 /**
  * POST /api/auth/signup
@@ -75,14 +127,57 @@ router.post('/login', async (req, res) => {
 });
 
 /**
- * POST /api/auth/google
- * Placeholder endpoint for Google Sign-In.
+ * POST /api/auth/google/sync
+ * Called right after Google OAuth sign-in completes with a verified Supabase JWT.
+ * Ensures the user's Google name & email exist in public.profiles and returns user + quota.
  */
-router.post('/google', (_req, res) => {
+router.post('/google/sync', requireAuth, async (req, res) => {
+  try {
+    const store = await getStore();
+    if (typeof store.syncOAuthProfile === 'function') {
+      await store.syncOAuthProfile({
+        id: req.user.id,
+        name: req.user.name,
+        email: req.user.email,
+      });
+    }
+    const quota = await getQuotaStatusForSubject(`user:${req.user.id}`);
+    return res.json({
+      user: {
+        id: req.user.id,
+        name: req.user.name,
+        email: req.user.email,
+        provider: req.user.provider || 'google',
+      },
+      quota,
+    });
+  } catch (err) {
+    console.error('Google sync error:', err);
+    return res.status(500).json({ error: 'Could not complete Google Sign-In profile sync.' });
+  }
+});
+
+/**
+ * POST /api/auth/google
+ * Checks live whether Google OAuth is enabled in Supabase Auth.
+ */
+router.post('/google', async (_req, res) => {
+  const url = (process.env.SUPABASE_URL || '').trim();
+  const publishableKey = (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
+  const googleEnabled =
+    url && publishableKey ? await fetchSupabaseGoogleStatus(url, publishableKey) : false;
+
+  if (googleEnabled) {
+    return res.json({
+      googleEnabled: true,
+      message: 'Google OAuth is enabled. Use Supabase OAuth redirect from the client.',
+    });
+  }
+
   return res.status(501).json({
-    placeholder: true,
+    googleEnabled: false,
     message:
-      'Google Sign-In is wired as a placeholder in Version 1. Enable Google OAuth provider in Supabase Auth or sign in with email and password.',
+      'Google Sign-In is wired, but the Google provider is currently turned OFF in your Supabase project. Enable Google in Supabase Dashboard → Authentication → Providers → Google (with your Google Cloud OAuth Client ID & Secret).',
   });
 });
 
@@ -98,7 +193,7 @@ router.get('/me', requireAuth, async (req, res) => {
       id: req.user.id,
       name: req.user.name,
       email: req.user.email,
-      provider: req.supabaseAuth ? 'supabase' : 'local',
+      provider: req.user.provider || (req.supabaseAuth ? 'supabase' : 'local'),
     };
 
     const quota = await getQuotaStatusForSubject(`user:${user.id}`);

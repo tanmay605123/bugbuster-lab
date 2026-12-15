@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import ScoreGauge from './ScoreGauge.jsx';
-import { apiRequest } from '../utils/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -12,6 +12,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 export default function AuthForm({ mode = 'login', onSubmit }) {
   const isSignup = mode === 'signup';
+  const { signInWithGoogle } = useAuth();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -27,6 +28,7 @@ export default function AuthForm({ mode = 'login', onSubmit }) {
   const [googleNotice, setGoogleNotice] = useState('');
   const [forgotNotice, setForgotNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const validate = () => {
     const next = {};
@@ -78,13 +80,13 @@ export default function AuthForm({ mode = 'login', onSubmit }) {
 
   const handleGoogleClick = async () => {
     setFormError('');
+    setGoogleNotice('');
+    setGoogleLoading(true);
     try {
-      await apiRequest('/api/auth/google', { method: 'POST' });
+      await signInWithGoogle();
     } catch (err) {
-      setGoogleNotice(
-        err.message ||
-          'Google Sign-In is wired as a placeholder in Version 1. Please use email and password below.'
-      );
+      setGoogleNotice(err.message || 'Could not start Google Sign-In.');
+      setGoogleLoading(false);
     }
   };
 
@@ -373,7 +375,13 @@ export default function AuthForm({ mode = 'login', onSubmit }) {
 
           <div className="divider-or">or</div>
 
-          <button type="button" className="btn btn-secondary" style={{ width: '100%' }} onClick={handleGoogleClick}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ width: '100%' }}
+            onClick={handleGoogleClick}
+            disabled={googleLoading}
+          >
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 fill="#4285F4"
@@ -392,7 +400,7 @@ export default function AuthForm({ mode = 'login', onSubmit }) {
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
               />
             </svg>
-            <span>Continue with Google</span>
+            <span>{googleLoading ? 'Redirecting to Google…' : 'Continue with Google'}</span>
           </button>
 
           {googleNotice && (
