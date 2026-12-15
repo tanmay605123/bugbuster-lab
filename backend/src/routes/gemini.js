@@ -1,4 +1,5 @@
 import express from 'express';
+import { z } from 'zod';
 import { GoogleGenAI } from '@google/genai';
 import { optionalAuth } from '../middleware/auth.js';
 import { getStore } from '../store/index.js';
@@ -6,6 +7,13 @@ import { normalizeAndValidateDomain } from '../utils/domain.js';
 import { fetchWithTimeout } from '../utils/fetcher.js';
 
 const router = express.Router();
+
+const geminiRequestSchema = z.object({
+  domain: z.string().trim().max(255).optional(),
+  shareToken: z.string().trim().max(64).optional(),
+  focusPrompt: z.string().trim().max(600).optional(),
+  report: z.any().optional(),
+});
 
 function isGeminiConfigured() {
   const key = (process.env.GEMINI_API_KEY || '').trim();
@@ -76,7 +84,13 @@ router.post('/', optionalAuth, async (req, res) => {
       });
     }
 
-    const { domain: rawDomain, shareToken, focusPrompt = '', report: inlineReport } = req.body || {};
+    const parsedBody = geminiRequestSchema.safeParse(req.body || {});
+    if (!parsedBody.success) {
+      return res.status(400).json({ error: 'Invalid request parameters.' });
+    }
+
+    const { domain: rawDomain, shareToken, focusPrompt = '', report: inlineReport } =
+      parsedBody.data;
     const domainCheck = normalizeAndValidateDomain(rawDomain || inlineReport?.domain || '');
     if (!domainCheck.valid) {
       return res.status(400).json({ error: domainCheck.error });

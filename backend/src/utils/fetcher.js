@@ -1,18 +1,22 @@
 import dns from 'node:dns/promises';
 import * as cheerio from 'cheerio';
+import { assertSafePublicUrl } from './ssrf.js';
 
 const USER_AGENT =
   'Mozilla/5.0 (compatible; BugBusterLab/1.0; +https://bugbuster-lab.vercel.app)';
+const MAX_HTML_BYTES = 2_000_000;
 
 /**
- * Performs a fetch with an AbortController timeout so slow servers never hang a scan.
+ * Performs an SSRF-checked fetch with an AbortController timeout so slow or internal servers never compromise or hang a scan.
  */
 export async function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
+  await assertSafePublicUrl(url);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
       ...options,
+      redirect: options.redirect || 'manual',
       signal: controller.signal,
       headers: {
         'user-agent': USER_AGENT,
@@ -101,9 +105,14 @@ async function followUrl(startUrl, maxHops = 6) {
     throw new Error('Too many redirects while loading the page.');
   }
 
+  const contentLength = Number(response.headers.get('content-length') || 0);
+  if (contentLength > MAX_HTML_BYTES * 3) {
+    throw new Error('Target HTML response exceeded maximum allowed size.');
+  }
+
   const rawText = await response.text();
   const totalMs = Math.round(performance.now() - totalStart);
-  const cappedHtml = rawText.length > 2_000_000 ? rawText.slice(0, 2_000_000) : rawText;
+  const cappedHtml = rawText.length > MAX_HTML_BYTES ? rawText.slice(0, MAX_HTML_BYTES) : rawText;
 
   return {
     finalUrl: currentUrl,

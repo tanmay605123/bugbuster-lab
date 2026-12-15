@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ScanProgress from '../components/ScanProgress.jsx';
+import PageHead from '../components/PageHead.jsx';
 import { apiRequest } from '../utils/api.js';
 import { validateDomainInput } from '../utils/domain.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -119,6 +120,12 @@ export default function ScanningPage() {
 
   return (
     <div className="container">
+      <PageHead
+        title={`Scanning ${decodedDomain} — BugBuster Lab`}
+        description={`Running real-time checks on ${decodedDomain}.`}
+        path={`/scan/${encodeURIComponent(decodedDomain)}`}
+        noindex
+      />
       <ScanProgress domain={decodedDomain} currentStep={currentStep} progress={progress} />
     </div>
   );

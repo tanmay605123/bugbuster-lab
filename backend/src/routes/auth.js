@@ -1,10 +1,41 @@
 import express from 'express';
+import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { getStore, isSupabaseReady } from '../store/index.js';
 import { getQuotaStatusForSubject } from '../utils/quota.js';
 
 const router = express.Router();
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const signupSchema = z.object({
+  name: z
+    .string({ required_error: 'Full name is required.' })
+    .trim()
+    .min(2, 'Full name must be at least 2 characters.')
+    .max(100, 'Full name is too long.'),
+  email: z
+    .string({ required_error: 'Email address is required.' })
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address.')
+    .max(254),
+  password: z
+    .string({ required_error: 'Password is required.' })
+    .min(8, 'Password must be at least 8 characters.')
+    .max(128),
+});
+
+const loginSchema = z.object({
+  email: z
+    .string({ required_error: 'Email address is required.' })
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address.')
+    .max(254),
+  password: z
+    .string({ required_error: 'Please enter your password.' })
+    .min(1, 'Please enter your password.')
+    .max(128),
+});
 
 async function fetchSupabaseGoogleStatus(url, publishableKey) {
   try {
@@ -65,26 +96,17 @@ router.get('/config', async (_req, res) => {
  */
 router.post('/signup', async (req, res) => {
   try {
-    const { name, email, password } = req.body || {};
-    const cleanName = typeof name === 'string' ? name.trim() : '';
-    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-
-    if (cleanName.length < 2) {
-      return res.status(400).json({ error: 'Full name must be at least 2 characters.', field: 'name' });
-    }
-    if (!EMAIL_REGEX.test(cleanEmail)) {
-      return res.status(400).json({ error: 'Please enter a valid email address.', field: 'email' });
-    }
-    if (typeof password !== 'string' || password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters.', field: 'password' });
+    const parsed = signupSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return res.status(400).json({
+        error: issue?.message || 'Invalid signup input.',
+        field: typeof issue?.path?.[0] === 'string' ? issue.path[0] : undefined,
+      });
     }
 
     const store = await getStore();
-    const { token, user } = await store.signupUser({
-      name: cleanName,
-      email: cleanEmail,
-      password,
-    });
+    const { token, user } = await store.signupUser(parsed.data);
 
     const quota = await getQuotaStatusForSubject(`user:${user.id}`);
     return res.status(201).json({ token, user, quota });
@@ -103,18 +125,17 @@ router.post('/signup', async (req, res) => {
  */
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body || {};
-    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-
-    if (!EMAIL_REGEX.test(cleanEmail)) {
-      return res.status(400).json({ error: 'Please enter a valid email address.', field: 'email' });
-    }
-    if (typeof password !== 'string' || !password) {
-      return res.status(400).json({ error: 'Please enter your password.', field: 'password' });
+    const parsed = loginSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return res.status(400).json({
+        error: issue?.message || 'Invalid login input.',
+        field: typeof issue?.path?.[0] === 'string' ? issue.path[0] : undefined,
+      });
     }
 
     const store = await getStore();
-    const { token, user } = await store.loginUser({ email: cleanEmail, password });
+    const { token, user } = await store.loginUser(parsed.data);
     const quota = await getQuotaStatusForSubject(`user:${user.id}`);
     return res.json({ token, user, quota });
   } catch (err) {

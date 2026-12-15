@@ -1,4 +1,5 @@
 import ComparePanel from '../components/ComparePanel.jsx';
+import PageHead from '../components/PageHead.jsx';
 
 /**
  * Page 7: Compare Websites Page (linked from the top bar).
@@ -6,6 +7,11 @@ import ComparePanel from '../components/ComparePanel.jsx';
 export default function ComparePage() {
   return (
     <div className="container section" style={{ paddingTop: 28 }}>
+      <PageHead
+        title="Compare Websites Head to Head — BugBuster Lab"
+        description="Benchmark 2 to 5 websites side by side in real time across Speed, SEO, SSL Security, Frontend Health, Accessibility, and Traffic rank."
+        path="/compare"
+      />
       <div style={{ marginBottom: 22 }}>
         <span className="status-badge status-pass" style={{ marginBottom: 10 }}>
           <span className="status-dot" aria-hidden="true" />

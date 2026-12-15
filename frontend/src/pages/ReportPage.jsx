@@ -5,6 +5,7 @@ import CategoryCard from '../components/CategoryCard.jsx';
 import Tabs from '../components/Tabs.jsx';
 import IssueRow from '../components/IssueRow.jsx';
 import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
+import PageHead from '../components/PageHead.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
 
@@ -152,6 +153,12 @@ export default function ReportPage() {
 
   return (
     <div className="container section" style={{ paddingTop: 28 }}>
+      <PageHead
+        title={`Full Report: ${report.domain} — BugBuster Lab`}
+        description={`Detailed plain-language website audit report and fixes for ${report.domain}.`}
+        path={`/report/${token}`}
+        noindex
+      />
       {/* Report header */}
       <section className="card report-header-card">
         <div className="report-header-left">

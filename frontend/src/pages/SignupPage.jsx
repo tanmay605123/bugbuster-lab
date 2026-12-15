@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import AuthForm from '../components/AuthForm.jsx';
+import PageHead from '../components/PageHead.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 /**
@@ -14,5 +15,14 @@ export default function SignupPage() {
     navigate('/my-sites');
   };
 
-  return <AuthForm mode="signup" onSubmit={handleSignup} />;
+  return (
+    <>
+      <PageHead
+        title="Create Free Account — BugBuster Lab"
+        description="Sign up free for BugBuster Lab using email or Google to save websites, track score history, and generate Gemini frontend fix code."
+        path="/signup"
+      />
+      <AuthForm mode="signup" onSubmit={handleSignup} />
+    </>
+  );
 }

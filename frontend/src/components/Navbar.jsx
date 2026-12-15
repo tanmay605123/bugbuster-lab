@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -11,7 +11,20 @@ export default function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const { user, quota, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuBtnRef = useRef(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        menuBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
 
   const remaining = quota?.remainingToday ?? 3;
   const limit = quota?.dailyLimit ?? 3;
@@ -48,7 +61,7 @@ export default function Navbar() {
           <span>BugBuster Lab</span>
         </Link>
 
-        <nav className="nav-links-desktop" aria-label="Main navigation">
+        <nav className="nav-links-desktop" aria-label="Main">
           <a href="/#tools" className="nav-link">
             Tools
           </a>
@@ -124,6 +137,7 @@ export default function Navbar() {
           )}
 
           <button
+            ref={menuBtnRef}
             type="button"
             className="icon-btn nav-mobile-toggle"
             aria-expanded={menuOpen}

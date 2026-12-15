@@ -1,4 +1,5 @@
 import PricingCard from '../components/PricingCard.jsx';
+import PageHead from '../components/PageHead.jsx';
 
 const PLANS = [
   {
@@ -54,6 +55,11 @@ const PLANS = [
 export default function PricingPage() {
   return (
     <div className="container section" style={{ paddingTop: 28 }}>
+      <PageHead
+        title="Pricing Plans (Free, Pro & Business) — BugBuster Lab"
+        description="Start scanning websites free with 3 checks per day, or upgrade to Pro or Business for 100+ daily scans, saved sites, re-tests, and PDF exports."
+        path="/pricing"
+      />
       <div style={{ textAlign: 'center', maxWidth: 620, margin: '0 auto 32px' }}>
         <span className="hero-badge">Simple, transparent plans</span>
         <h1 style={{ margin: '0 0 10px', fontSize: 'clamp(1.65rem, 4vw, 2.35rem)' }}>

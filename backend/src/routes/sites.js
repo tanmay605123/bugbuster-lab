@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { normalizeAndValidateDomain } from '../utils/domain.js';
 import { runWebsiteScan } from '../checks/index.js';
@@ -7,6 +8,11 @@ import { consumeCheckQuota, getQuotaStatus } from '../utils/quota.js';
 import { getStore } from '../store/index.js';
 
 const router = express.Router();
+
+const saveSiteSchema = z.object({
+  domain: z.string({ required_error: 'Please enter a website address.' }).trim().min(1).max(255),
+  reportToken: z.string().trim().max(64).optional(),
+});
 
 /**
  * GET /api/sites
@@ -35,13 +41,17 @@ router.get('/', requireAuth, async (req, res) => {
  */
 router.post('/', requireAuth, async (req, res) => {
   try {
-    const check = normalizeAndValidateDomain(req.body?.domain);
+    const parsed = saveSiteSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Please enter a valid website address.' });
+    }
+    const check = normalizeAndValidateDomain(parsed.data.domain);
     if (!check.valid) {
       return res.status(400).json({ error: check.error });
     }
 
     const store = await getStore();
-    const reportToken = typeof req.body?.reportToken === 'string' ? req.body.reportToken.trim() : '';
+    const reportToken = parsed.data.reportToken || '';
     const existingReport = reportToken
       ? await store.getReportForDomainToken(reportToken, check.domain)
       : null;

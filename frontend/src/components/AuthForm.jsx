@@ -125,9 +125,9 @@ export default function AuthForm({ mode = 'login', onSubmit }) {
           <div style={{ display: 'inline-block', animation: 'heroFloat 5s ease-in-out infinite', marginBottom: 24 }}>
             <ScoreGauge score={92} size={136} darkBg label="Live audit score" />
           </div>
-          <h1 style={{ margin: '0 0 12px', fontSize: '2.15rem', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+          <p style={{ margin: '0 0 12px', fontSize: '2.15rem', fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
             {isSignup ? 'Start busting bugs for free.' : 'Welcome back, bug buster.'}
-          </h1>
+          </p>
           <p style={{ margin: 0, color: '#CBD5E1', fontSize: '1rem', maxWidth: 380 }}>
             Save websites, track score trends over time, and export plain-language fix reports whenever you ship updates.
           </p>
@@ -142,9 +142,9 @@ export default function AuthForm({ mode = 'login', onSubmit }) {
       <section className="auth-right">
         <div className="card auth-card">
           <div style={{ marginBottom: 20 }}>
-            <h2 style={{ margin: '0 0 6px', fontSize: '1.5rem', fontWeight: 700 }}>
+            <h1 style={{ margin: '0 0 6px', fontSize: '1.5rem', fontWeight: 700 }}>
               {isSignup ? 'Start busting bugs for free.' : 'Welcome back, bug buster.'}
-            </h2>
+            </h1>
             <p style={{ margin: 0, color: 'var(--text-slate)', fontSize: '0.93rem' }}>
               {isSignup
                 ? 'Create your BugBuster Lab account in seconds.'
@@ -405,7 +405,8 @@ export default function AuthForm({ mode = 'login', onSubmit }) {
 
           {googleNotice && (
             <p
-              role="status"
+              role="alert"
+              aria-live="polite"
               style={{
                 marginTop: 12,
                 marginBottom: 0,

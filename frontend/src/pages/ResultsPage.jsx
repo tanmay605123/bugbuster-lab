@@ -5,6 +5,7 @@ import CategoryCard from '../components/CategoryCard.jsx';
 import Tabs from '../components/Tabs.jsx';
 import IssueRow from '../components/IssueRow.jsx';
 import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
+import PageHead from '../components/PageHead.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -115,6 +116,15 @@ export default function ResultsPage() {
 
   return (
     <div className="container section" style={{ paddingTop: 28 }}>
+      <PageHead
+        title={`Audit Results for ${report.domain} — BugBuster Lab`}
+        description={`Overall score ${report.overallScore}/100 for ${report.domain} across Speed, SEO, Security, Frontend Health, Accessibility, and Traffic.`}
+        path={`/results/${token}`}
+        noindex
+      />
+      <div className="sr-only" role="status" aria-live="polite">
+        Scan complete for {report.domain}. Overall score {report.overallScore} out of 100.
+      </div>
       {/* Header card */}
       <section className="card report-header-card">
         <div className="report-header-left">

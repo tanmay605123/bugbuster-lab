@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import PageHead from '../components/PageHead.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 /**
@@ -32,6 +33,12 @@ export default function AuthCallbackPage() {
 
   return (
     <div className="container section" style={{ maxWidth: 520, textAlign: 'center' }}>
+      <PageHead
+        title="Completing Google Sign-In — BugBuster Lab"
+        description="Completing Google OAuth session."
+        path="/auth/callback"
+        noindex
+      />
       <div className="card" style={{ padding: 28 }}>
         {error ? (
           <>

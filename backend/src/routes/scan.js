@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import { z } from 'zod';
 import { optionalAuth } from '../middleware/auth.js';
 import { normalizeAndValidateDomain } from '../utils/domain.js';
 import { runWebsiteScan } from '../checks/index.js';
@@ -7,6 +8,17 @@ import { consumeCheckQuota, getQuotaStatus } from '../utils/quota.js';
 import { getStore } from '../store/index.js';
 
 const router = express.Router();
+
+const scanBodySchema = z.object({
+  domain: z.string({ required_error: 'Please enter a website address.' }).trim().min(1).max(255),
+});
+
+const compareBodySchema = z.object({
+  domains: z
+    .array(z.string().trim().min(1).max(255))
+    .min(2, 'Please provide between 2 and 5 websites to compare.')
+    .max(5, 'Please provide between 2 and 5 websites to compare.'),
+});
 
 /**
  * GET /api/quota
@@ -29,7 +41,11 @@ router.get('/quota', optionalAuth, async (req, res) => {
  */
 router.post('/scan', optionalAuth, async (req, res) => {
   try {
-    const check = normalizeAndValidateDomain(req.body?.domain);
+    const parsed = scanBodySchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Please enter a valid website address.' });
+    }
+    const check = normalizeAndValidateDomain(parsed.data.domain);
     if (!check.valid) {
       return res.status(400).json({ error: check.error });
     }
@@ -82,10 +98,13 @@ router.post('/scan', optionalAuth, async (req, res) => {
  */
 router.post('/compare', optionalAuth, async (req, res) => {
   try {
-    const rawDomains = req.body?.domains;
-    if (!Array.isArray(rawDomains) || rawDomains.length < 2 || rawDomains.length > 5) {
-      return res.status(400).json({ error: 'Please provide between 2 and 5 websites to compare.' });
+    const parsed = compareBodySchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Please provide between 2 and 5 websites to compare.',
+      });
     }
+    const rawDomains = parsed.data.domains;
 
     const validated = [];
     for (let i = 0; i < rawDomains.length; i += 1) {

@@ -15,7 +15,7 @@ export function signToken(user) {
       name: user.name,
     },
     JWT_SECRET,
-    { expiresIn: '7d' }
+    { expiresIn: '2h' }
   );
 }
 

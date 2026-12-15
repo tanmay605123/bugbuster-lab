@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Sparkline from '../components/Sparkline.jsx';
+import PageHead from '../components/PageHead.jsx';
 import { apiRequest } from '../utils/api.js';
 import { validateDomainInput } from '../utils/domain.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
@@ -136,6 +137,12 @@ export default function MySitesPage() {
 
   return (
     <div className="container section" style={{ paddingTop: 28 }}>
+      <PageHead
+        title="My Sites & Reports — BugBuster Lab"
+        description="Manage saved websites, score trends, and audit reports."
+        path="/my-sites"
+        noindex
+      />
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 22 }}>
         <div>
           <h1 style={{ margin: '0 0 4px', fontSize: 'clamp(1.5rem, 4vw, 2rem)' }}>

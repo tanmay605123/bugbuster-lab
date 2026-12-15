@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import HeroIllustration from '../components/HeroIllustration.jsx';
 import Faq from '../components/Faq.jsx';
+import PageHead from '../components/PageHead.jsx';
 import { validateDomainInput } from '../utils/domain.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -200,6 +201,11 @@ export default function LandingPage() {
 
   return (
     <div className="container">
+      <PageHead
+        title="BugBuster Lab — Website Speed, SEO & Security Tester"
+        description="Scan any website in real time for speed, SEO, SSL security, accessibility, frontend health, and traffic rank with plain-English fixes and Gemini code."
+        path="/"
+      />
       {/* Hero Panel */}
       <section className="hero-panel" aria-labelledby="hero-heading">
         <div className="hero-badge">
