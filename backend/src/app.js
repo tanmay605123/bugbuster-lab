@@ -6,6 +6,7 @@ import authRoutes from './routes/auth.js';
 import githubOAuthRoutes from './routes/githubOAuth.js';
 import developerApiRoutes from './routes/developerApi.js';
 import monitorsRoutes from './routes/monitors.js';
+import appVersionRoutes from './routes/appVersion.js';
 import scanRoutes from './routes/scan.js';
 import sitesRoutes from './routes/sites.js';
 import geminiRoutes from './routes/gemini.js';
@@ -149,6 +150,7 @@ app.use('/api/v1', scanLimiter);
 app.use('/api/scan/bulk', scanLimiter);
 app.use('/api', developerApiRoutes);
 app.use('/api', monitorsRoutes);
+app.use('/api/app', appVersionRoutes);
 
 app.use('/api/sites', sitesRoutes);
 app.use('/api/frontend-code', scanLimiter, geminiRoutes);

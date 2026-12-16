@@ -12,6 +12,7 @@ import MobileHeader from './components/MobileHeader.jsx';
 import OfflineBanner from './components/OfflineBanner.jsx';
 import BottomTabBar from './components/BottomTabBar.jsx';
 import Footer from './components/Footer.jsx';
+import AppUpdateModal from './components/AppUpdateModal.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import { isNativeApp } from './utils/native.js';
 
@@ -206,6 +207,7 @@ export default function App() {
               </main>
               <Footer />
               <BottomTabBar />
+              <AppUpdateModal />
             </MobileRuntimeBridge>
           </BrowserRouter>
         </AuthProvider>

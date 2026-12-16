@@ -7,6 +7,7 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
     iosScheme: 'capacitor',
+    allowNavigation: ['bugbuster-lab.vercel.app', '*.vercel.app'],
   },
   plugins: {
     SplashScreen: {

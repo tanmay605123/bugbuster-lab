@@ -2,33 +2,22 @@
 
 Folder: `/Users/tanmaychawda/bugbuster-lab/mobile-builds`
 
-## 1. Android (`android/BugBuster-Lab-v1.0.0.apk`) — Ready to Install
-- **File:** `/Users/tanmaychawda/bugbuster-lab/mobile-builds/android/BugBuster-Lab-v1.0.0.apk` (3.4 MB)
-- **Package ID:** `com.bugbusterlab.app` (`versionName 1.0`, `minSdk 26`, `targetSdk 37`)
-- **Signing:** Verified APK Signature Scheme v2 (`apksigner verify` passed)
-- **Backend API:** Automatically connects to `https://bugbuster-lab.vercel.app`
+## 1. Android (`android/BugBuster-Lab-v2.0.0.apk`) — Ready to Install
+- **File:** `/Users/tanmaychawda/bugbuster-lab/mobile-builds/android/BugBuster-Lab-v2.0.0.apk` (3.5 MB)
+- **Hosted Download:** `https://bugbuster-lab.vercel.app/downloads/BugBuster-Lab-latest.apk`
+- **Package ID:** `com.bugbusterlab.app` (`versionCode 2`, `versionName "2.0.0"`, `minSdk 26`, `targetSdk 37`)
+- **Signing:** Signed with the exact same `bugbuster-release.keystore` (`SHA-256: 45b83d3dd13cada7eba132090b4369601eb14b59047409abc717338e50c4357d`) so existing `v1.0.0` users can update in-place without uninstalling.
+- **In-App Auto-Updater (`v2.0.0+`):** Checks `GET https://bugbuster-lab.vercel.app/api/app/version` on every launch/resume, displays an in-app **Update Application** modal, downloads the APK with live progress, and launches the native Android installer (`AppUpdaterPlugin`).
 
-### How to install on your Android phone
-1. Copy `android/BugBuster-Lab-v1.0.0.apk` to your phone (AirDrop/LocalSend/Google Drive/USB) and tap the `.apk` file in your phone's Files app (allow **"Install unknown apps"** when prompted), **OR**
+### How to install / update on your Android phone
+1. Download `https://bugbuster-lab.vercel.app/downloads/BugBuster-Lab-latest.apk` (or copy `mobile-builds/android/BugBuster-Lab-v2.0.0.apk` to your phone) and tap it to **Update** over `v1.0.0`, **OR**
 2. Connect via USB with USB Debugging enabled and run:
    ```bash
-   /Users/tanmaychawda/Library/Android/sdk/platform-tools/adb install -r /Users/tanmaychawda/bugbuster-lab/mobile-builds/android/BugBuster-Lab-v1.0.0.apk
+   /Users/tanmaychawda/Library/Android/sdk/platform-tools/adb install -r /Users/tanmaychawda/bugbuster-lab/mobile-builds/android/BugBuster-Lab-v2.0.0.apk
    ```
 
 ---
 
 ## 2. iOS (`ios/`) — Requires Full Xcode.app
-- **Why an `.ipa` binary is not pre-built here:** This Mac currently has only Apple Command Line Tools (`/Library/Developer/CommandLineTools`) installed, without `/Applications/Xcode.app` (`xcodebuild` & `iPhoneOS.sdk`). Apple does not permit compiling iOS `.ipa` binaries without full Xcode, and physical iPhones require an Apple Developer / Xcode signing certificate to install `.ipa` files.
-
-### How to install on your iPhone
-1. **Native iOS App (via Xcode):**
-   - Install **Xcode** from the Mac App Store.
-   - Run:
-     ```bash
-     sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-     cd /Users/tanmaychawda/bugbuster-lab/frontend
-     npm run open:ios
-     ```
-   - In Xcode, select **App -> Signing & Capabilities**, choose your Apple ID / Team, plug in your iPhone via USB, and press **Run (`Cmd + R`)** — or run `./mobile-builds/ios/build-ios-ipa.sh` to generate an `.xcarchive` for TestFlight.
-2. **Instant iPhone Install (no Xcode needed):**
-   - Open `https://bugbuster-lab.vercel.app` in **Safari** on your iPhone, tap **Share**, and choose **Add to Home Screen**.
+- `frontend/ios/` has been synced with `v2.0.0` (`CURRENT_PROJECT_VERSION = 2`, `MARKETING_VERSION = 2.0.0`) and includes `AppUpdateModal` ("Open Live Updated App Now").
+- Build an `.ipa` once full Xcode.app is installed using `./mobile-builds/ios/build-ios-ipa.sh`, or install via Safari **Share → Add to Home Screen** at `https://bugbuster-lab.vercel.app`.

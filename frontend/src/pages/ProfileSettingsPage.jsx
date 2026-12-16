@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useI18n } from '../context/I18nContext.jsx';
 import { apiRequest } from '../utils/api.js';
+import { APP_WEB_VERSION } from '../components/AppUpdateModal.jsx';
 import { getPlatformName, hapticTap, isNativeApp, openExternalUrl } from '../utils/native.js';
 import {
   clearCachedHistory,
@@ -338,7 +339,7 @@ export default function ProfileSettingsPage() {
           )}
 
           <p className="muted" style={{ fontSize: '0.82rem', textAlign: 'center' }}>
-            BugBuster Lab v1.0.0 • {native ? `Native (${platform})` : 'Mobile Web'} • {isOnline ? 'Online' : 'Offline'}
+            BugBuster Lab v{APP_WEB_VERSION} • {native ? `Native (${platform})` : 'Mobile Web'} • {isOnline ? 'Online' : 'Offline'}
           </p>
         </div>
       </div>
