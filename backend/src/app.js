@@ -64,7 +64,7 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-Id', 'X-CSRF-Token', 'X-API-Key'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-Id', 'X-CSRF-Token', 'X-API-Key', 'X-App-Version'],
   })
 );
 

@@ -6,6 +6,7 @@ import { normalizeAndValidateDomain } from '../utils/domain.js';
 import { runWebsiteScan } from '../checks/index.js';
 import { consumeCheckQuota, getQuotaStatus } from '../utils/quota.js';
 import { getStore } from '../store/index.js';
+import { isOutdatedMobileClient, OUTDATED_MOBILE_PAYLOAD } from '../utils/mobileVersionGuard.js';
 
 const router = express.Router();
 
@@ -40,6 +41,9 @@ router.get('/quota', optionalAuth, async (req, res) => {
  * executes live real-time checks, persists the report, and returns the report + updated quota.
  */
 router.post('/scan', optionalAuth, async (req, res) => {
+  if (isOutdatedMobileClient(req)) {
+    return res.status(426).json(OUTDATED_MOBILE_PAYLOAD);
+  }
   try {
     const parsed = scanBodySchema.safeParse(req.body || {});
     if (!parsed.success) {
@@ -97,6 +101,9 @@ router.post('/scan', optionalAuth, async (req, res) => {
  * and returns real-time side-by-side scan summaries for comparison charts.
  */
 router.post('/compare', optionalAuth, async (req, res) => {
+  if (isOutdatedMobileClient(req)) {
+    return res.status(426).json(OUTDATED_MOBILE_PAYLOAD);
+  }
   try {
     const parsed = compareBodySchema.safeParse(req.body || {});
     if (!parsed.success) {

@@ -6,6 +6,7 @@ import { normalizeAndValidateDomain } from '../utils/domain.js';
 import { runWebsiteScan } from '../checks/index.js';
 import { consumeCheckQuota, getQuotaStatus } from '../utils/quota.js';
 import { getStore } from '../store/index.js';
+import { isOutdatedMobileClient, OUTDATED_MOBILE_PAYLOAD } from '../utils/mobileVersionGuard.js';
 
 const router = express.Router();
 
@@ -19,6 +20,9 @@ const saveSiteSchema = z.object({
  * Returns the logged-in user's saved sites, recent saved reports, and daily quota.
  */
 router.get('/', requireAuth, async (req, res) => {
+  if (isOutdatedMobileClient(req)) {
+    return res.status(426).json(OUTDATED_MOBILE_PAYLOAD);
+  }
   try {
     const store = await getStore();
     const [{ sites, reports }, quota] = await Promise.all([
@@ -40,6 +44,9 @@ router.get('/', requireAuth, async (req, res) => {
  * otherwise runs a live scan and consumes 1 daily check.
  */
 router.post('/', requireAuth, async (req, res) => {
+  if (isOutdatedMobileClient(req)) {
+    return res.status(426).json(OUTDATED_MOBILE_PAYLOAD);
+  }
   try {
     const parsed = saveSiteSchema.safeParse(req.body || {});
     if (!parsed.success) {
@@ -109,6 +116,9 @@ router.post('/', requireAuth, async (req, res) => {
  * Runs a fresh live scan for a saved site, stores a new report, and updates site score history.
  */
 router.post('/:id/retest', requireAuth, async (req, res) => {
+  if (isOutdatedMobileClient(req)) {
+    return res.status(426).json(OUTDATED_MOBILE_PAYLOAD);
+  }
   try {
     const store = await getStore();
     const site = await store.getSavedSiteById(req.params.id, req.user.id, req.supabaseAuth);

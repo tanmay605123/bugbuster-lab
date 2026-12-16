@@ -32,6 +32,9 @@ export async function apiRequest(path, { method = 'GET', body, token, timeoutMs 
     'Content-Type': 'application/json',
     'X-Client-Id': getClientIdSync(),
   };
+  if (Capacitor.isNativePlatform()) {
+    headers['X-App-Version'] = '2.0.0';
+  }
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
   }
