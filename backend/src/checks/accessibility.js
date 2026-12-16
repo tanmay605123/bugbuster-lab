@@ -70,6 +70,14 @@ export async function runAccessibilityCheck(snapshot) {
     else seenIds.add(idVal);
   }
 
+  // 5. Skip link, positive tabindex focus order traps, ARIA misuse, and reduced-motion check
+  const hasSkipLink = $('a[href^="#main"], a.skip-link, a[href="#content"]').length > 0;
+  const positiveTabIndex = $('[tabindex]')
+    .toArray()
+    .filter((el) => Number(el.attribs?.tabindex) > 0).length;
+  const ariaMisuse = $('[role="button"]:not(button):not(a), [aria-hidden="true"] a, [aria-hidden="true"] button').length;
+  const hasReducedMotionCss = /prefers-reduced-motion/i.test(snapshot.html || '');
+
   let score = 100;
   const issues = [];
 
@@ -213,11 +221,55 @@ export async function runAccessibilityCheck(snapshot) {
       category: 'accessibility',
       title: `${duplicateIds.size} duplicate HTML id attribute${duplicateIds.size > 1 ? 's' : ''} found`,
       status: 'warning',
+      wcag: 'WCAG 4.1.1 / 4.1.2 (Level A)',
       explanation: `Duplicate id values (${Array.from(duplicateIds).slice(0, 4).join(', ')}) break <label for="..."> and aria-labelledby associations for screen readers.`,
       howToFix: 'Ensure every id attribute in the DOM is unique across the page.',
       impact: 'Medium',
       effort: 'Low',
     });
+  }
+
+  if (!hasSkipLink) {
+    score -= 3;
+    issues.push({
+      id: 'a11y-skip-link',
+      category: 'accessibility',
+      title: 'Missing keyboard "Skip to main content" link',
+      status: 'warning',
+      wcag: 'WCAG 2.4.1 Bypass Blocks (Level A)',
+      explanation: 'Keyboard and switch users have to tab through the entire header navigation on every page load without a skip link.',
+      howToFix: 'Add `<a href="#main-content" class="skip-link">Skip to main content</a>` as the first element inside <body>.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  if (positiveTabIndex > 0 || ariaMisuse > 0) {
+    score -= 5;
+    issues.push({
+      id: 'a11y-aria-focus',
+      category: 'accessibility',
+      title: `${positiveTabIndex} positive tabindex · ${ariaMisuse} ARIA focus/role issue(s)`,
+      status: 'warning',
+      wcag: 'WCAG 2.4.3 Focus Order / 4.1.2 Name, Role, Value (Level A)',
+      explanation: 'Positive tabindex (>0) disrupts natural keyboard order, and interactive elements inside aria-hidden="true" trap screen-reader focus.',
+      howToFix: 'Use tabindex="0" or native <button>/<a> elements, and never place focusable controls inside aria-hidden="true".',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  // Ensure every accessibility issue carries a WCAG 2.2 criterion tag
+  const WCAG_MAP = {
+    'a11y-img-alt': 'WCAG 1.1.1 Non-text Content (Level A)',
+    'a11y-form-labels': 'WCAG 1.3.1 / 3.3.2 Labels or Instructions (Level A)',
+    'a11y-html-lang': 'WCAG 3.1.1 Language of Page (Level A)',
+    'a11y-zoom': 'WCAG 1.4.4 Resize Text (Level AA)',
+    'a11y-empty-controls': 'WCAG 4.1.2 Name, Role, Value (Level A)',
+    'a11y-landmarks': 'WCAG 1.3.1 Info and Relationships (Level A)',
+  };
+  for (const iss of issues) {
+    if (!iss.wcag && WCAG_MAP[iss.id]) iss.wcag = WCAG_MAP[iss.id];
   }
 
   const finalScore = Math.max(15, Math.min(100, Math.round(score)));
@@ -240,6 +292,10 @@ export async function runAccessibilityCheck(snapshot) {
       emptyInteractive: emptyInteractive.length,
       hasMainLandmark: hasMain,
       blocksZoom,
+      hasSkipLink,
+      positiveTabIndex,
+      ariaMisuse,
+      hasReducedMotionCss,
     },
     issues,
   };

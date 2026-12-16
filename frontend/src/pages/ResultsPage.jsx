@@ -5,6 +5,7 @@ import CategoryCard from '../components/CategoryCard.jsx';
 import Tabs from '../components/Tabs.jsx';
 import IssueRow from '../components/IssueRow.jsx';
 import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
+import WebsiteEnhancementsPanel from '../components/WebsiteEnhancementsPanel.jsx';
 import PageHead from '../components/PageHead.jsx';
 import BottomSheet from '../components/BottomSheet.jsx';
 import { apiRequest } from '../utils/api.js';
@@ -288,6 +289,8 @@ export default function ResultsPage() {
       />
 
       <div id={`tabpanel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
+        <WebsiteEnhancementsPanel report={report} activeTab={activeTab} />
+
         {/* Real-time Performance telemetry */}
         {(activeTab === 'overview' || activeTab === 'performance') && perfMetrics && (
           <div className="card" style={{ padding: 20, marginBottom: 16 }}>

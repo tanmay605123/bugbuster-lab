@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import PageHead from '../components/PageHead.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
+import { useI18n } from '../context/I18nContext.jsx';
+import { apiRequest } from '../utils/api.js';
 import { getPlatformName, hapticTap, isNativeApp, openExternalUrl } from '../utils/native.js';
 import {
   clearCachedHistory,
@@ -17,6 +19,7 @@ import {
 export default function ProfileSettingsPage() {
   const { user, quota, isOnline, logout } = useAuth();
   const { themePref, setThemePreference } = useTheme();
+  const { lang, setLang } = useI18n();
   const [hapticsOn, setHapticsOn] = useState(() => getHapticsEnabledSync());
   const [cachedCount, setCachedCount] = useState(() => getCachedHistory().length);
   const [statusMsg, setStatusMsg] = useState('');
@@ -49,6 +52,19 @@ export default function ProfileSettingsPage() {
     hapticTap('medium');
     await logout();
     setStatusMsg('Signed out securely.');
+  }
+
+  async function handleDeleteAccount() {
+    if (!window.confirm('Permanently delete your account, saved sites, GitHub reports, and audit logs? This cannot be undone.')) {
+      return;
+    }
+    try {
+      await apiRequest('/api/auth/account', { method: 'DELETE' });
+      await logout();
+      setStatusMsg('Your account and all stored data have been permanently deleted.');
+    } catch (err) {
+      setStatusMsg(err.message || 'Could not delete account.');
+    }
   }
 
   return (
@@ -129,6 +145,22 @@ export default function ProfileSettingsPage() {
             </div>
           </section>
 
+          {user && (
+            <section className="card settings-card" aria-label="Data deletion">
+              <div className="settings-row">
+                <div>
+                  <h2 style={{ fontSize: '1.05rem', marginBottom: 2, color: 'var(--status-fail)' }}>Delete Account &amp; Data</h2>
+                  <p className="muted" style={{ fontSize: '0.85rem', margin: 0 }}>
+                    Permanently erase your user profile, saved sites, GitHub reports, and audit logs.
+                  </p>
+                </div>
+                <button type="button" className="btn btn-secondary" onClick={handleDeleteAccount}>
+                  Delete my data
+                </button>
+              </div>
+            </section>
+          )}
+
           {/* Appearance & Native Preferences */}
           <section className="card settings-card" aria-label="App preferences">
             <h2 style={{ fontSize: '1.05rem', marginBottom: 12 }}>Preferences</h2>
@@ -153,6 +185,31 @@ export default function ProfileSettingsPage() {
               </div>
             </div>
 
+            <div className="settings-group" style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+              <div className="settings-label">
+                <span>Language (UI)</span>
+                <small className="muted">Switch interface between English and Hindi</small>
+              </div>
+              <div className="segmented-control" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }} role="group" aria-label="Language preference">
+                <button
+                  type="button"
+                  className={`segmented-control__btn${lang === 'en' ? ' is-active' : ''}`}
+                  onClick={() => setLang('en')}
+                  aria-pressed={lang === 'en'}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-control__btn${lang === 'hi' ? ' is-active' : ''}`}
+                  onClick={() => setLang('hi')}
+                  aria-pressed={lang === 'hi'}
+                >
+                  हिंदी (Hindi)
+                </button>
+              </div>
+            </div>
+
             <div className="settings-row" style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
               <div>
                 <div style={{ fontWeight: 600 }}>Haptic Feedback</div>
@@ -168,6 +225,31 @@ export default function ProfileSettingsPage() {
               >
                 {hapticsOn ? 'On' : 'Off'}
               </button>
+            </div>
+
+            <div className="settings-group" style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+              <div className="settings-label">
+                <span>Language (UI)</span>
+                <small className="muted">Switch interface between English and Hindi</small>
+              </div>
+              <div className="segmented-control" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }} role="group" aria-label="Language preference">
+                <button
+                  type="button"
+                  className={`segmented-control__btn${lang === 'en' ? ' is-active' : ''}`}
+                  onClick={() => setLang('en')}
+                  aria-pressed={lang === 'en'}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-control__btn${lang === 'hi' ? ' is-active' : ''}`}
+                  onClick={() => setLang('hi')}
+                  aria-pressed={lang === 'hi'}
+                >
+                  हिंदी (Hindi)
+                </button>
+              </div>
             </div>
 
             <div className="settings-row" style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
@@ -188,10 +270,38 @@ export default function ProfileSettingsPage() {
             </div>
           </section>
 
+          {user && (
+            <section className="card settings-card" aria-label="Data deletion">
+              <div className="settings-row">
+                <div>
+                  <h2 style={{ fontSize: '1.05rem', marginBottom: 2, color: 'var(--status-fail)' }}>Delete Account &amp; Data</h2>
+                  <p className="muted" style={{ fontSize: '0.85rem', margin: 0 }}>
+                    Permanently erase your user profile, saved sites, GitHub reports, and audit logs.
+                  </p>
+                </div>
+                <button type="button" className="btn btn-secondary" onClick={handleDeleteAccount}>
+                  Delete my data
+                </button>
+              </div>
+            </section>
+          )}
+
           {/* Quick Tools & Links */}
           <section className="card settings-card" aria-label="Tools and legal">
             <h2 style={{ fontSize: '1.05rem', marginBottom: 12 }}>Tools &amp; Resources</h2>
             <div className="settings-links">
+              <Link to="/github/connect" className="settings-link-row" onClick={() => hapticTap('light')}>
+                <span>GitHub OAuth &amp; Audit Log</span>
+                <span aria-hidden="true">›</span>
+              </Link>
+              <Link to="/docs/api" className="settings-link-row" onClick={() => hapticTap('light')}>
+                <span>Developer API, CLI &amp; GitHub Action</span>
+                <span aria-hidden="true">›</span>
+              </Link>
+              <Link to="/privacy" className="settings-link-row" onClick={() => hapticTap('light')}>
+                <span>Privacy Policy &amp; Terms</span>
+                <span aria-hidden="true">›</span>
+              </Link>
               <Link to="/compare" className="settings-link-row" onClick={() => hapticTap('light')}>
                 <span>Compare Websites Side-by-Side</span>
                 <span aria-hidden="true">›</span>
@@ -210,6 +320,22 @@ export default function ProfileSettingsPage() {
               </button>
             </div>
           </section>
+
+          {user && (
+            <section className="card settings-card" aria-label="Data deletion">
+              <div className="settings-row">
+                <div>
+                  <h2 style={{ fontSize: '1.05rem', marginBottom: 2, color: 'var(--status-fail)' }}>Delete Account &amp; Data</h2>
+                  <p className="muted" style={{ fontSize: '0.85rem', margin: 0 }}>
+                    Permanently erase your user profile, saved sites, GitHub reports, and audit logs.
+                  </p>
+                </div>
+                <button type="button" className="btn btn-secondary" onClick={handleDeleteAccount}>
+                  Delete my data
+                </button>
+              </div>
+            </section>
+          )}
 
           <p className="muted" style={{ fontSize: '0.82rem', textAlign: 'center' }}>
             BugBuster Lab v1.0.0 • {native ? `Native (${platform})` : 'Mobile Web'} • {isOnline ? 'Online' : 'Offline'}

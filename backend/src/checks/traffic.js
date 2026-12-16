@@ -37,11 +37,43 @@ async function fetchTrancoRank(domain) {
  * for installed analytics trackers, and evaluates organic/social traffic readiness.
  * Never fabricates synthetic monthly visit counts.
  */
-export async function runTrafficCheck(snapshot, seoResult) {
-  const { domain, html, $ } = snapshot;
+async function fetchDomainAgeRdap(domain) {
+  try {
+    const parts = domain.split('.');
+    const apex = parts.length > 2 ? parts.slice(-2).join('.') : domain;
+    const res = await fetch(`https://rdap.org/domain/${encodeURIComponent(apex)}`, {
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const regEvent = (data.events || []).find((e) => e.eventAction === 'registration');
+    if (!regEvent?.eventDate) return null;
+    const created = new Date(regEvent.eventDate);
+    if (Number.isNaN(created.getTime())) return null;
+    const ageYears = Number(((Date.now() - created.getTime()) / (365.25 * 86400_000)).toFixed(1));
+    return { registeredAt: created.toISOString().slice(0, 10), ageYears };
+  } catch {
+    return null;
+  }
+}
 
-  const tranco = await fetchTrancoRank(domain);
+export async function runTrafficCheck(snapshot, seoResult) {
+  const { domain, html, $, finalUrl } = snapshot;
+
+  const [tranco, domainAge] = await Promise.all([fetchTrancoRank(domain), fetchDomainAgeRdap(domain)]);
   const detectedTrackers = ANALYTICS_PATTERNS.filter((p) => p.regex.test(html)).map((p) => p.name);
+
+  const socialPreview = {
+    title: ($('meta[property="og:title"]').attr('content') || $('title').first().text() || domain).trim(),
+    description: (
+      $('meta[property="og:description"]').attr('content') ||
+      $('meta[name="description"]').attr('content') ||
+      'No meta description found for social share preview.'
+    ).trim(),
+    image: ($('meta[property="og:image"]').attr('content') || '').trim(),
+    url: finalUrl || `https://${domain}/`,
+    domain,
+  };
 
   const robotsMeta = ($('meta[name="robots"]').attr('content') || '').toLowerCase();
   const isIndexable = !robotsMeta.includes('noindex');
@@ -141,6 +173,8 @@ export async function runTrafficCheck(snapshot, seoResult) {
     metrics: {
       globalRank: tranco ? `#${tranco.rank.toLocaleString()}` : 'Not in Top 1M',
       globalRankDate: tranco?.date || null,
+      domainAge,
+      socialPreview,
       detectedTrackers,
       indexable: isIndexable,
       sitemapFound,

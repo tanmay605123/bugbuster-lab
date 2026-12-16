@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "bugbuster": "./cli/bugbuster.mjs"
+  },
   "scripts": {
+    "test": "node --test tests/*.test.js",
     "build": "cd frontend && npm install && npm run build",
     "vercel-build": "cd frontend && npm install && npm run build"
   },

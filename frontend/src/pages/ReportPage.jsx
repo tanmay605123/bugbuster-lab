@@ -5,6 +5,7 @@ import CategoryCard from '../components/CategoryCard.jsx';
 import Tabs from '../components/Tabs.jsx';
 import IssueRow from '../components/IssueRow.jsx';
 import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
+import WebsiteEnhancementsPanel from '../components/WebsiteEnhancementsPanel.jsx';
 import PageHead from '../components/PageHead.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
@@ -207,7 +208,7 @@ export default function ReportPage() {
           <button type="button" className="btn btn-secondary" onClick={() => exportReportPdf(report)}>
             Export PDF
           </button>
-          <Link to={`/scan/${encodeURIComponent(report.domain)}`} className="btn btn-primary">
+          <Link to={`/scan/website/${encodeURIComponent(report.domain)}`} className="btn btn-primary">
             Test again
           </Link>
         </div>
@@ -245,6 +246,7 @@ export default function ReportPage() {
       </div>
 
       {/* Frontend Health Check & Google Gemini Code Assistant */}
+      <WebsiteEnhancementsPanel report={report} activeTab="overview" />
       <FrontendCodePanel report={report} />
 
       {/* "Fix these first" — 3 numbered priority cards */}

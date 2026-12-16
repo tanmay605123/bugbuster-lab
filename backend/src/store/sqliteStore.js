@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import db from '../db.js';
 import { signToken } from '../middleware/auth.js';
+import { hashPasswordArgon2, verifyPasswordArgon2 } from '../utils/tokenCrypto.js';
 
 export const sqliteStore = {
   async signupUser({ name, email, password }) {
@@ -12,25 +14,46 @@ export const sqliteStore = {
       throw err;
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await hashPasswordArgon2(password);
+    const rawVerifyToken = crypto.randomBytes(24).toString('hex');
+    const verifyTokenHash = crypto.createHash('sha256').update(rawVerifyToken).digest('hex');
+
     const result = db
-      .prepare('INSERT INTO users (name, email, password_hash, provider) VALUES (?, ?, ?, ?)')
-      .run(name, email, passwordHash, 'local');
+      .prepare(
+        'INSERT INTO users (name, email, password_hash, provider, email_verified, verify_token_hash) VALUES (?, ?, ?, ?, 0, ?)'
+      )
+      .run(name, email, passwordHash, 'local', verifyTokenHash);
 
     const user = {
       id: result.lastInsertRowid,
       name,
       email,
       provider: 'local',
+      plan: 'free',
+      emailVerified: false,
     };
 
+    try {
+      db.prepare(
+        'INSERT INTO notifications (user_id, title, message, type, link) VALUES (?, ?, ?, ?, ?)'
+      ).run(
+        user.id,
+        'Welcome to BugBuster Lab',
+        'Verify your email address in Profile Settings to enable regression alert emails.',
+        'info',
+        `/verify-email?token=${rawVerifyToken}`
+      );
+    } catch {
+      // Ignore notification error
+    }
+
     const token = signToken(user);
-    return { token, user };
+    return { token, user, verifyToken: rawVerifyToken };
   },
 
   async loginUser({ email, password }) {
     const row = db
-      .prepare('SELECT id, name, email, password_hash, provider FROM users WHERE email = ?')
+      .prepare('SELECT id, name, email, password_hash, provider, plan, email_verified, github_login, language FROM users WHERE email = ?')
       .get(email);
 
     if (!row || !row.password_hash) {
@@ -39,7 +62,9 @@ export const sqliteStore = {
       throw err;
     }
 
-    const valid = await bcrypt.compare(password, row.password_hash);
+    const valid = row.password_hash.startsWith('$argon2id$')
+      ? await verifyPasswordArgon2(password, row.password_hash)
+      : await bcrypt.compare(password, row.password_hash);
     if (!valid) {
       const err = new Error('Incorrect email or password.');
       err.status = 401;
@@ -51,6 +76,10 @@ export const sqliteStore = {
       name: row.name,
       email: row.email,
       provider: row.provider,
+      plan: row.plan || 'free',
+      emailVerified: Boolean(row.email_verified),
+      githubLogin: row.github_login || null,
+      language: row.language || 'en',
     };
 
     const token = signToken(user);
@@ -58,14 +87,32 @@ export const sqliteStore = {
   },
 
   async getUserProfile(userId) {
-    return (
-      db
-        .prepare('SELECT id, name, email, provider, created_at FROM users WHERE id = ?')
-        .get(userId) || null
-    );
+    const row = db
+      .prepare('SELECT id, name, email, provider, plan, email_verified, github_login, language, created_at FROM users WHERE id = ?')
+      .get(userId);
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      provider: row.provider,
+      plan: row.plan || 'free',
+      emailVerified: Boolean(row.email_verified),
+      githubLogin: row.github_login || null,
+      language: row.language || 'en',
+      created_at: row.created_at,
+    };
   },
 
   async saveReport({ userId, shareToken, scanResult }) {
+    const packedMetrics = {
+      ...(scanResult.metrics || {}),
+      _reportMeta: {
+        plainSummary: scanResult.plainSummary || '',
+        top5Fixes: scanResult.top5Fixes || [],
+        fixPack: scanResult.fixPack || null,
+      },
+    };
     const insertResult = db
       .prepare(
         `INSERT INTO reports (user_id, share_token, domain, overall_score, category_scores, issues, metrics, is_sample)
@@ -78,7 +125,7 @@ export const sqliteStore = {
         scanResult.overallScore,
         JSON.stringify(scanResult.categoryScores),
         JSON.stringify(scanResult.issues),
-        JSON.stringify(scanResult.metrics)
+        JSON.stringify(packedMetrics)
       );
 
     return { reportId: insertResult.lastInsertRowid, shareToken };
@@ -91,6 +138,8 @@ export const sqliteStore = {
       : db.prepare('SELECT * FROM reports WHERE share_token = ?').get(idOrToken);
 
     if (!row) return null;
+    const metrics = JSON.parse(row.metrics);
+    const meta = metrics._reportMeta || {};
 
     return {
       reportId: row.id,
@@ -99,9 +148,12 @@ export const sqliteStore = {
       isSample: Boolean(row.is_sample),
       testedAt: row.created_at,
       overallScore: row.overall_score,
+      plainSummary: meta.plainSummary || '',
+      top5Fixes: meta.top5Fixes || [],
+      fixPack: meta.fixPack || null,
       categoryScores: JSON.parse(row.category_scores),
       issues: JSON.parse(row.issues),
-      metrics: JSON.parse(row.metrics),
+      metrics,
     };
   },
 

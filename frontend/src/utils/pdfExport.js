@@ -2,8 +2,9 @@
  * Opens a clean, self-contained printable report window so users can save as PDF
  * from any Results, Full Report, or My Sites page without external dependencies.
  */
-export function exportReportPdf(report) {
+export function exportReportPdf(report, { whiteLabelBrand = '' } = {}) {
   if (!report) return;
+  const brandTitle = whiteLabelBrand.trim() || 'BugBuster Lab';
 
   const esc = (str) =>
     String(str ?? '')
@@ -32,7 +33,7 @@ export function exportReportPdf(report) {
   <html>
     <head>
       <meta charset="utf-8" />
-      <title>BugBuster Lab Report — ${esc(report.domain)}</title>
+      <title>${esc(brandTitle)} Report — ${esc(report.domain)}</title>
       <style>
         body { font-family: Inter, -apple-system, sans-serif; color: #0F172A; margin: 32px; line-height: 1.5; }
         .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
@@ -42,7 +43,7 @@ export function exportReportPdf(report) {
     <body>
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #E2E8F0;padding-bottom:16px;">
         <div>
-          <div style="color:#4F46E5;font-weight:700;font-size:14px;">BugBuster Lab</div>
+          <div style="color:#4F46E5;font-weight:700;font-size:14px;">${esc(brandTitle)}</div>
           <h1 style="margin:4px 0 0;font-size:24px;">Website Report: ${esc(report.domain)}</h1>
           <div style="color:#475569;font-size:13px;">Live real-time audit · Tested ${esc(new Date(report.testedAt || Date.now()).toLocaleString())}</div>
         </div>

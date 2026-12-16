@@ -5,20 +5,22 @@ import { hapticTap } from '../utils/native.js';
 
 function getPageTitle(pathname) {
   if (pathname === '/') return 'BugBuster Lab';
+  if (pathname.startsWith('/scan/github')) return 'GitHub Doctor';
   if (pathname.startsWith('/scan')) return 'Scanning Site';
+  if (pathname.startsWith('/results/github') || pathname.startsWith('/report/github')) return 'GitHub Report';
   if (pathname.startsWith('/results')) return 'Scan Results';
   if (pathname.startsWith('/report')) return 'Full Report';
   if (pathname.startsWith('/history')) return 'Scan History';
-  if (pathname.startsWith('/my-sites')) return 'My Sites & Reports';
+  if (pathname.startsWith('/my-sites') || pathname.startsWith('/dashboard')) return 'Dashboard';
   if (pathname.startsWith('/profile') || pathname.startsWith('/settings')) return 'Profile & Settings';
-  if (pathname.startsWith('/compare')) return 'Compare Sites';
+  if (pathname.startsWith('/compare')) return 'Compare';
   if (pathname.startsWith('/pricing')) return 'Plans & Pricing';
   if (pathname.startsWith('/login')) return 'Sign In';
   if (pathname.startsWith('/signup')) return 'Create Account';
   return 'BugBuster Lab';
 }
 
-const ROOT_TABS = new Set(['/', '/history', '/my-sites', '/profile']);
+const ROOT_TABS = new Set(['/', '/history', '/my-sites', '/dashboard', '/profile']);
 
 /**
  * Native-style sticky mobile header with back navigation and subtle scroll collapse.

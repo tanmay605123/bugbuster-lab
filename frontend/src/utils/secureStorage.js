@@ -5,6 +5,7 @@ const CLIENT_ID_KEY = 'bb_client_id';
 const THEME_KEY = 'bb_theme_pref';
 const HAPTICS_KEY = 'bb_haptics_enabled';
 const HISTORY_KEY = 'bb_scan_history_v1';
+const MODE_KEY = 'bb_last_scan_mode';
 
 const memoryStore = {
   token: null,
@@ -12,6 +13,7 @@ const memoryStore = {
   themePref: 'system',
   hapticsEnabled: true,
   history: [],
+  scanMode: 'website',
   initialized: false,
 };
 
@@ -35,12 +37,13 @@ export async function initSecureStorage() {
       // Ignore storage access restrictions
     }
 
-    const [tok, cid, theme, haptics, hist] = await Promise.all([
+    const [tok, cid, theme, haptics, hist, mode] = await Promise.all([
       Preferences.get({ key: TOKEN_KEY }),
       Preferences.get({ key: CLIENT_ID_KEY }),
       Preferences.get({ key: THEME_KEY }),
       Preferences.get({ key: HAPTICS_KEY }),
       Preferences.get({ key: HISTORY_KEY }),
+      Preferences.get({ key: MODE_KEY }),
     ]);
 
     memoryStore.token = tok.value || null;
@@ -53,6 +56,16 @@ export async function initSecureStorage() {
 
     memoryStore.themePref = theme.value || 'system';
     memoryStore.hapticsEnabled = haptics.value !== 'false';
+    if (mode.value === 'github' || mode.value === 'website') {
+      memoryStore.scanMode = mode.value;
+    } else {
+      try {
+        const ls = window.localStorage?.getItem(MODE_KEY);
+        if (ls === 'github' || ls === 'website') memoryStore.scanMode = ls;
+      } catch {
+        // Ignore
+      }
+    }
 
     if (hist.value) {
       try {
@@ -131,15 +144,45 @@ export async function getCachedHistory() {
   return memoryStore.history;
 }
 
+export function getScanModeSync() {
+  try {
+    const ls = window.localStorage?.getItem(MODE_KEY);
+    if (ls === 'github' || ls === 'website') {
+      memoryStore.scanMode = ls;
+    }
+  } catch {
+    // Ignore
+  }
+  return memoryStore.scanMode || 'website';
+}
+
+export async function setScanMode(mode) {
+  const normalized = mode === 'github' ? 'github' : 'website';
+  memoryStore.scanMode = normalized;
+  try {
+    window.localStorage?.setItem(MODE_KEY, normalized);
+  } catch {
+    // Ignore
+  }
+  try {
+    await Preferences.set({ key: MODE_KEY, value: normalized });
+  } catch {
+    // Ignore
+  }
+}
+
 export async function saveScanToHistory(report) {
-  if (!report || !report.domain) return memoryStore.history;
+  if (!report || (!report.domain && !report.username)) return memoryStore.history;
   if (!memoryStore.initialized) await initSecureStorage();
 
+  const isGithub = report.mode === 'github' || Boolean(report.username && !report.domain);
   const entry = {
+    mode: isGithub ? 'github' : 'website',
     shareToken: report.shareToken || `local_${Date.now()}`,
-    domain: report.domain,
+    domain: report.domain || report.username,
+    username: report.username || null,
     overallScore: report.overallScore,
-    categoryScores: report.categoryScores,
+    categoryScores: report.categoryScores || report.subScores,
     testedAt: report.testedAt || new Date().toISOString(),
     report,
   };

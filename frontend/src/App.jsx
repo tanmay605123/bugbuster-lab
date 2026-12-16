@@ -4,6 +4,7 @@ import { App as CapApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
+import { I18nProvider } from './context/I18nContext.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import AnimatedBackground from './components/AnimatedBackground.jsx';
 import Navbar from './components/Navbar.jsx';
@@ -15,19 +16,25 @@ import LandingPage from './pages/LandingPage.jsx';
 import { isNativeApp } from './utils/native.js';
 
 const ScanningPage = lazy(() => import('./pages/ScanningPage.jsx'));
+const GitHubScanPage = lazy(() => import('./pages/GitHubScanPage.jsx'));
 const ResultsPage = lazy(() => import('./pages/ResultsPage.jsx'));
 const ReportPage = lazy(() => import('./pages/ReportPage.jsx'));
+const GitHubReportPage = lazy(() => import('./pages/GitHubReportPage.jsx'));
+const GitHubConnectPage = lazy(() => import('./pages/GitHubConnectPage.jsx'));
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
 const SignupPage = lazy(() => import('./pages/SignupPage.jsx'));
 const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage.jsx'));
 const ComparePage = lazy(() => import('./pages/ComparePage.jsx'));
+const ApiDocsPage = lazy(() => import('./pages/ApiDocsPage.jsx'));
+const AccountRecoveryPage = lazy(() => import('./pages/AccountRecoveryPage.jsx'));
+const LegalPage = lazy(() => import('./pages/LegalPage.jsx'));
 const PricingPage = lazy(() => import('./pages/PricingPage.jsx'));
 const MySitesPage = lazy(() => import('./pages/MySitesPage.jsx'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage.jsx'));
 const ProfileSettingsPage = lazy(() => import('./pages/ProfileSettingsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
-const ROOT_TAB_PATHS = new Set(['/', '/history', '/my-sites', '/profile']);
+const ROOT_TAB_PATHS = new Set(['/', '/history', '/my-sites', '/dashboard', '/profile']);
 
 function RouteLoader() {
   return (
@@ -144,15 +151,27 @@ function AppRoutes() {
       <Suspense fallback={<RouteLoader />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/scan/website/:domain" element={<ScanningPage />} />
+          <Route path="/scan/github/:username" element={<GitHubScanPage />} />
           <Route path="/scan/:domain" element={<ScanningPage />} />
+          <Route path="/results/github/:token" element={<GitHubReportPage />} />
+          <Route path="/report/github/:token" element={<GitHubReportPage />} />
+          <Route path="/github/connect" element={<GitHubConnectPage />} />
           <Route path="/results/:token" element={<ResultsPage />} />
           <Route path="/report/:token" element={<ReportPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/compare" element={<ComparePage />} />
+          <Route path="/docs/api" element={<ApiDocsPage />} />
+          <Route path="/forgot-password" element={<AccountRecoveryPage mode="forgot" />} />
+          <Route path="/reset-password" element={<AccountRecoveryPage mode="reset" />} />
+          <Route path="/verify-email" element={<AccountRecoveryPage mode="verify" />} />
+          <Route path="/privacy" element={<LegalPage type="privacy" />} />
+          <Route path="/terms" element={<LegalPage type="terms" />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/my-sites" element={<MySitesPage />} />
+          <Route path="/dashboard" element={<MySitesPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/profile" element={<ProfileSettingsPage />} />
           <Route path="/settings" element={<ProfileSettingsPage />} />
@@ -168,27 +187,29 @@ function AppRoutes() {
  */
 export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <MobileRuntimeBridge>
-            <a href="#main-content" className="skip-link">
-              Skip to main content
-            </a>
-            <AnimatedBackground />
-            <Navbar />
-            <MobileHeader />
-            <OfflineBanner />
-            <main id="main-content" className="main-content" tabIndex={-1}>
-              <ErrorBoundary>
-                <AppRoutes />
-              </ErrorBoundary>
-            </main>
-            <Footer />
-            <BottomTabBar />
-          </MobileRuntimeBridge>
-        </BrowserRouter>
-      </AuthProvider>
-    </ThemeProvider>
+    <I18nProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <MobileRuntimeBridge>
+              <a href="#main-content" className="skip-link">
+                Skip to main content
+              </a>
+              <AnimatedBackground />
+              <Navbar />
+              <MobileHeader />
+              <OfflineBanner />
+              <main id="main-content" className="main-content" tabIndex={-1}>
+                <ErrorBoundary>
+                  <AppRoutes />
+                </ErrorBoundary>
+              </main>
+              <Footer />
+              <BottomTabBar />
+            </MobileRuntimeBridge>
+          </BrowserRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    </I18nProvider>
   );
 }

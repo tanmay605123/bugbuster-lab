@@ -5,6 +5,34 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+async function fetchPageSpeedStrategy(targetUrl, strategy) {
+  try {
+    const apiKey = (process.env.PAGESPEED_API_KEY || '').trim();
+    const keyParam = apiKey && !apiKey.includes('replace_with') ? `&key=${encodeURIComponent(apiKey)}` : '';
+    const endpoint = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(targetUrl)}&strategy=${strategy}&category=performance${keyParam}`;
+    const res = await fetch(endpoint, { signal: AbortSignal.timeout(4500) });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const lhr = data?.lighthouseResult;
+    if (!lhr) return null;
+    const audits = lhr.audits || {};
+    return {
+      score: typeof lhr.categories?.performance?.score === 'number' ? Math.round(lhr.categories.performance.score * 100) : null,
+      lcp: audits['largest-contentful-paint']?.displayValue || null,
+      inp: audits['interaction-to-next-paint']?.displayValue || audits['max-potential-fid']?.displayValue || null,
+      cls: audits['cumulative-layout-shift']?.displayValue || null,
+      fcp: audits['first-contentful-paint']?.displayValue || null,
+      tbt: audits['total-blocking-time']?.displayValue || null,
+      speedIndex: audits['speed-index']?.displayValue || null,
+      unusedJs: audits['unused-javascript']?.displayValue || null,
+      unusedCss: audits['unused-css-rules']?.displayValue || null,
+      imageSavings: audits['uses-optimized-images']?.displayValue || audits['modern-image-formats']?.displayValue || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Live Speed & Performance Check Module.
  * Inspects real TTFB, total HTML download duration, HTML size, HTTP compression,
@@ -41,6 +69,40 @@ export async function runSpeedCheck(snapshot) {
   }).length;
 
   const totalAssetsInHtml = allScripts + stylesheets + images.length;
+
+  // Third-party script origins, font-loading & HTTP/2/3 check + page weight breakdown
+  const thirdPartyScripts = $('script[src]')
+    .toArray()
+    .filter((el) => {
+      try {
+        const u = new URL(el.attribs.src, `https://${domain}`);
+        return !u.hostname.endsWith(domain);
+      } catch {
+        return false;
+      }
+    }).length;
+
+  const googleFontLinks = $('link[href*="fonts.googleapis.com"]').toArray();
+  const fontsMissingDisplaySwap = googleFontLinks.filter(
+    (el) => !/display=swap/i.test(el.attribs?.href || '')
+  ).length;
+  const hasFontPreconnect = $('link[rel="preconnect"][href*="fonts.gstatic.com"]').length > 0;
+  const http3Advertised = /h3/i.test(headers['alt-svc'] || '');
+
+  const sumBytes = (arr = []) => arr.reduce((s, a) => s + (Number(a.bytes) || 0), 0);
+  const weightBreakdown = {
+    htmlBytes,
+    jsBytes: sumBytes(assetAudit?.scripts),
+    cssBytes: sumBytes(assetAudit?.stylesheets),
+    imageBytes: sumBytes(assetAudit?.images),
+    fontBytes: sumBytes(assetAudit?.fonts),
+  };
+
+  // Optional live PageSpeed Insights (mobile + desktop) within strict 4.5s timeout
+  const [psiMobile, psiDesktop] = await Promise.all([
+    fetchPageSpeedStrategy(snapshot.finalUrl || `https://${domain}/`, 'mobile'),
+    fetchPageSpeedStrategy(snapshot.finalUrl || `https://${domain}/`, 'desktop'),
+  ]);
 
   let score = 100;
   const issues = [];
@@ -247,6 +309,34 @@ export async function runSpeedCheck(snapshot) {
     });
   }
 
+  if (thirdPartyScripts >= 6) {
+    score -= 5;
+    issues.push({
+      id: 'perf-third-party-scripts',
+      category: 'performance',
+      title: `${thirdPartyScripts} third-party scripts increase main-thread & network cost`,
+      status: 'warning',
+      explanation: `Detected ${thirdPartyScripts} external third-party <script> tags. Each third-party host adds DNS/TLS handshakes and potential TBT.`,
+      howToFix: 'Audit third-party tags, defer non-essential widgets, and self-host critical assets where permitted.',
+      impact: 'Medium',
+      effort: 'Medium',
+    });
+  }
+
+  if (fontsMissingDisplaySwap > 0) {
+    score -= 3;
+    issues.push({
+      id: 'perf-font-display',
+      category: 'performance',
+      title: 'Google Fonts stylesheet missing &display=swap',
+      status: 'warning',
+      explanation: 'Fonts without font-display: swap can cause invisible text (FOIT) during slow mobile loads.',
+      howToFix: 'Append &display=swap to your Google Fonts URL and add <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>.',
+      impact: 'Low',
+      effort: 'Low',
+    });
+  }
+
   const finalScore = Math.max(15, Math.min(100, Math.round(score)));
   const note =
     blockingHeadScripts.length > 0 || ttfbMs > 600
@@ -268,6 +358,14 @@ export async function runSpeedCheck(snapshot) {
       stylesheets,
       imageCount: images.length,
       largestProbedImage: largestProbedImage ? formatBytes(largestProbedImage.bytes) : 'N/A',
+      thirdPartyScripts,
+      http3Advertised,
+      hasFontPreconnect,
+      weightBreakdown,
+      coreWebVitals: {
+        mobile: psiMobile,
+        desktop: psiDesktop,
+      },
     },
     issues,
   };

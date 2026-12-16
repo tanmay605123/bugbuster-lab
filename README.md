@@ -1,226 +1,89 @@
-# BugBuster Lab
+# BugBuster Lab — Website Tester & GitHub Doctor
 
-**BugBuster Lab** is a responsive, real-time website tester that scans any live web address across **Speed, SEO, Security, Accessibility, and Traffic Rank**, explains every finding in plain language, and always tells the user how to fix it.
-
-It inspects live HTTP responses, server TTFB, HTML assets, DOM accessibility, `robots.txt`, `/sitemap.xml`, broken links, live TLS/SSL certificates (`node:tls`), DNS/SPF/DMARC records (`node:dns`), and Tranco Top-1M popularity rankings.
-
----
-
-## Project Structure
-
-```text
-bugbuster-lab/
-├── README.md
-├── backend/
-│   ├── package.json
-│   ├── data/                     # SQLite database created automatically (bugbuster.db)
-│   └── src/
-│       ├── index.js              # Express server & route mounting
-│       ├── db.js                 # better-sqlite3 schema (users, saved_sites, reports)
-│       ├── middleware/
-│       │   └── auth.js           # JWT verification (requireAuth, optionalAuth)
-│       ├── utils/
-│       │   └── domain.js         # Domain validation & normalization
-│       ├── checks/               # Modular check engines (plug real APIs here)
-│       │   ├── index.js          # Orchestrator aggregating scores, metrics & issues
-│       │   ├── speed.js          # Performance & Core Web Vitals checks
-│       │   ├── seo.js            # Title, meta, sitemap, broken links, schema checks
-│       │   ├── security.js       # SSL, security headers & DNS lookup checks
-│       │   ├── accessibility.js  # Alt text, color contrast & form label checks
-│       │   └── traffic.js        # Traffic estimates, sources, top pages & countries
-│       └── routes/
-│           ├── auth.js           # /api/auth/signup, /login, /google (placeholder), /me
-│           ├── scan.js           # POST /api/scan, POST /api/compare, GET /api/reports/:id
-│           └── sites.js          # /api/sites CRUD & re-test endpoints
-└── frontend/
-    ├── index.html                # Inter font + dark mode pre-hydration script
-    ├── package.json
-    ├── vite.config.js            # Proxies /api/* to http://localhost:4000
-    └── src/
-        ├── main.jsx
-        ├── App.jsx
-        ├── styles/index.css      # Mobile-first design system, native shell, dark mode
-        ├── context/
-        │   ├── AuthContext.jsx
-        │   └── ThemeContext.jsx
-        ├── utils/
-        │   ├── api.js            # Shared API client (VITE_API_BASE_URL + Vercel fallback)
-        │   ├── domain.js
-        │   ├── native.js         # Capacitor wrappers (Haptics, Share, Clipboard, Network, Browser)
-        │   ├── pdfExport.js
-        │   └── secureStorage.js  # @capacitor/preferences auth token & offline scan cache
-        ├── components/
-        │   ├── AnimatedBackground.jsx
-        │   ├── AuthForm.jsx
-        │   ├── BottomSheet.jsx
-        │   ├── BottomTabBar.jsx
-        │   ├── CategoryCard.jsx
-        │   ├── ComparePanel.jsx
-        │   ├── ErrorBoundary.jsx
-        │   ├── Faq.jsx
-        │   ├── Footer.jsx
-        │   ├── FrontendCodePanel.jsx
-        │   ├── HeroIllustration.jsx
-        │   ├── IssueRow.jsx
-        │   ├── MobileHeader.jsx
-        │   ├── Navbar.jsx
-        │   ├── OfflineBanner.jsx
-        │   ├── PageHead.jsx
-        │   ├── PricingCard.jsx
-        │   ├── PullToRefresh.jsx
-        │   ├── ScanProgress.jsx
-        │   ├── ScoreGauge.jsx
-        │   ├── Sparkline.jsx
-        │   └── Tabs.jsx
-        └── pages/
-            ├── LandingPage.jsx
-            ├── ScanningPage.jsx
-            ├── ResultsPage.jsx
-            ├── ReportPage.jsx
-            ├── HistoryPage.jsx
-            ├── ProfileSettingsPage.jsx
-            ├── LoginPage.jsx
-            ├── SignupPage.jsx
-            ├── AuthCallbackPage.jsx
-            ├── ComparePage.jsx
-            ├── PricingPage.jsx
-            ├── MySitesPage.jsx
-            └── NotFoundPage.jsx
-    ├── capacitor.config.ts       # App ID: com.bugbusterlab.app, webDir: dist
-    ├── assets/                   # 1024x1024 icons + 2732x2732 light/dark splash PNGs
-    ├── ios/                      # Native iOS Xcode project (Swift Package Manager)
-    └── android/                  # Native Android Gradle project
-```
+**BugBuster Lab** is a 2-in-1 real-time engineering audit platform featuring:
+1. **Website Tester**: Live Speed / Core Web Vitals (PageSpeed Insights), SEO (same-domain crawl, heading map, readability, keywords), Security (TLS, HSTS/CSP/COOP/COEP/CORP, passive exposed-file probe, cookies, SRI, DNS/SPF/DMARC/CAA/DNSSEC), WCAG 2.2 Accessibility, Tech Stack detection, Social Share Simulator, Fix Pack generator, and Gemini Frontend Code Assistant.
+2. **GitHub Doctor**: Real-time GitHub profile & repository diagnostics (ETag-cached REST/GraphQL), README quality scorer, secret-leak scanner (masked fragments only), OSV.dev dependency CVE scanner, 6-pillar Radar score, 90-day contribution heatmap, **AI Enhancer Studio** (Anthropic Claude + smart templates), **GitHub OAuth Deep Scan** (PKCE + encrypted tokens), and **one-click Pull Request fixes** on new branches.
 
 ---
 
-## Install & Run
+## Quick Start (Local Development)
 
 ### Prerequisites
-- **Node.js** 18+ (tested with Node 24)
-- **npm** 9+
+- **Node.js 24+** (uses native `node:crypto` Argon2id and `node:test`)
+- **npm 10+**
 
-### 1. Start the Backend (Port 4000)
+### 1. Configure Environment Variables
+Copy `.env.example` to `backend/.env` and fill in any optional API keys you have (the app ships with seed/sample reports and smart templates so every feature works even before keys are added):
 
 ```bash
-cd backend
-npm install
-npm run dev
+cp .env.example backend/.env
 ```
 
-Optional environment variables:
-- `PORT` (default: `4000`)
-- `JWT_SECRET` (default: development secret in `src/middleware/auth.js`)
-- `CORS_ORIGIN` (default: `http://localhost:5173`)
-
-### 2. Start the Frontend (Port 5173)
-
-Open a second terminal:
+### 2. Start Backend & Frontend
 
 ```bash
-cd frontend
-npm install
-npm run dev
+# Terminal 1 — Backend (http://localhost:4000)
+cd backend && npm install && npm run dev
+
+# Terminal 2 — Frontend (http://localhost:5173)
+cd frontend && npm install && npm run dev
 ```
 
-Visit **http://localhost:5173** in your browser. Vite automatically proxies `/api` requests to `http://localhost:4000`.
-
-### Production Build (Frontend)
+### 3. Run Tests & Production Build
 
 ```bash
-cd frontend
+# Run unit & security tests (SSRF, GitHub username regex, scoring, secret masking)
+npm test
+
+# Build frontend production bundle
 npm run build
 ```
 
 ---
 
-## Native Mobile App (iOS & Android via Capacitor)
+## Deploy to Vercel
 
-BugBuster Lab compiles from this single React + Vite codebase into native **iOS** and **Android** apps (`com.bugbusterlab.app`) powered by Capacitor, connecting to the live hosted API (`https://bugbuster-lab.vercel.app`) without bundling server secrets.
-
-### Mobile Prerequisites
-- **Node.js** 18+ & **npm** 9+
-- **Android**: Java 17+ (`JDK 17`), Android Studio (Hedgehog or newer) with Android SDK 26+ & Platform SDK 37
-- **iOS (macOS)**: Full Xcode 15+ installed from the Mac App Store + iOS Simulator runtime
-
-### Build & Open Commands
-
-```bash
-cd frontend
-cp .env.example .env          # Optional: override VITE_API_BASE_URL if needed
-npm run build:mobile          # Builds dist/ and runs npx cap sync for ios & android
-npx cap open ios              # Opens ios/App/App.xcodeproj in Xcode
-npx cap open android          # Opens android/ in Android Studio
-```
-
-Or using the npm helper scripts:
-```bash
-npm run open:ios
-npm run open:android
-```
-
-### Android Release Build (Signed AAB / APK)
-
-1. Generate an upload keystore (one-time):
-   ```bash
-   keytool -genkey -v -keystore bugbuster-release.keystore -alias bugbuster \
-     -keyalg RSA -keysize 2048 -validity 10000
-   ```
-2. Build a signed release **AAB** (for Google Play):
-   ```bash
-   cd frontend/android
-   ./gradlew bundleRelease \
-     -Pandroid.injected.signing.store.file=/path/to/bugbuster-release.keystore \
-     -Pandroid.injected.signing.store.password=YOUR_STORE_PASS \
-     -Pandroid.injected.signing.key.alias=bugbuster \
-     -Pandroid.injected.signing.key.password=YOUR_KEY_PASS
-   ```
-   Output: `android/app/build/outputs/bundle/release/app-release.aab`
-3. Build an installable release **APK** (for direct testing):
-   ```bash
-   cd frontend/android
-   ./gradlew assembleRelease
-   ```
-   Output: `android/app/build/outputs/apk/release/app-release.apk`
-
-### iOS Release Archive (TestFlight & App Store)
-
-1. Run `npm run build:mobile && npx cap open ios`.
-2. In Xcode, select **App** target -> **Signing & Capabilities** -> pick your Apple Developer Team (bundle identifier `com.bugbusterlab.app`).
-3. Select **Any iOS Device (arm64)** as the build destination.
-4. Click **Product -> Archive**.
-5. Once archived, open the **Organizer** window -> click **Distribute App -> App Store Connect -> Upload** for TestFlight and App Store review.
-
-### App Store & Google Play Release Checklist
-- **Privacy Policy URL**: Host a public privacy policy URL on `https://bugbuster-lab.vercel.app/privacy` covering email auth, scan history, and analytics (no tracking across apps).
-- **Supabase Google OAuth Redirect URL**: Add `com.bugbusterlab.app://auth/callback` to Supabase Auth -> URL Configuration -> Redirect URLs so in-app Google Sign-In returns directly into the mobile app.
-- **Screenshots**:
-  - Apple App Store: 6.7"/6.9" iPhone (`1290x2796` / `1320x2868`) and 5.5" or 6.5" iPhone (`1242x2688`).
-  - Google Play Store: Phone screenshots (min 2, 9:16 portrait), `512x512` store icon, `1024x500` feature graphic.
-- **App Description & Age Rating**: Developer Tools / Utilities (`4+` / `Everyone`), clearly stating that BugBuster Lab audits public URLs and offers optional account sync.
-
-### Mobile Troubleshooting
-- **`Unable to locate a Java Runtime` during Gradle sync**: Install JDK 17+ or configure `JAVA_HOME` (or open `frontend/android` in Android Studio which bundles its own JBR).
-- **Xcode `xcode-select` points to CommandLineTools**: Install full Xcode from the App Store and run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
-- **API calls fail with CORS in mobile simulator**: Ensure `backend/src/app.js` is deployed to Vercel with `capacitor://localhost`, `http://localhost`, and `https://localhost` in `ALLOWED_ORIGINS`.
-- **Splash screen stays visible**: `AuthContext` calls `hideNativeSplash()` in `.finally()`; verify `npm run build:mobile` synced the latest JS bundle into `ios/` and `android/`.
+1. Push the repository to GitHub and import it in **Vercel**.
+2. Vercel reads [`vercel.json`](vercel.json) automatically:
+   - `api/index.js` serves the Express API (`/api/*`)
+   - `frontend/dist` serves the Vite React SPA with strict security headers & CSP.
+3. Add Environment Variables in **Vercel → Project Settings → Environment Variables**:
+   - `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `JWT_SECRET`
+   - `APP_BASE_URL` (your `https://...vercel.app` URL)
+   - `GITHUB_TOKEN` (optional PAT for 5,000 req/hr public lookups)
+   - `GITHUB_OAUTH_CLIENT_ID` & `GITHUB_OAUTH_CLIENT_SECRET` (for Deep Scan + PRs; set GitHub OAuth callback URL to `https://your-app.vercel.app/api/auth/github/callback`)
+   - `ANTHROPIC_API_KEY` (for AI Enhancer)
+   - `GEMINI_API_KEY` (for Website Frontend Code Assistant)
+   - `PAGESPEED_API_KEY` (optional, for higher PageSpeed Insights quota)
+4. Deploy!
 
 ---
 
-## Where to Plug in Real Checks Later
+## Developer REST API v1 & CLI
 
-Each check module in `backend/src/checks/` returns the exact same shape (`score`, `note`, `metrics`, and `issues[]` with `{ id, category, title, status, explanation, howToFix, impact, effort }`), so you can upgrade one module at a time:
+Generate an API key at `/docs/api` (after signing in), then pass `X-API-Key: bb_live_...`.
 
-1. **Speed & Core Web Vitals (`backend/src/checks/speed.js`)**:
-   - Call the **Google PageSpeed Insights API** (`https://www.googleapis.com/pagespeedonline/v5/runPagespeed`) for `strategy=mobile` and `strategy=desktop`.
-   - Map `largest-contentful-paint`, `interaction-to-next-paint`, `cumulative-layout-shift`, `server-response-time`, `total-byte-weight`, and `render-blocking-resources` into `metrics` and `issues`.
-2. **SEO (`backend/src/checks/seo.js`)**:
-   - Fetch `https://${domain}` HTML with `fetch` + an HTML parser (such as `cheerio`) to inspect `<title>`, `<meta name="description">`, `<h1>`–`<h3>`, `<link rel="canonical">`, Open Graph tags, JSON-LD structured data, `/robots.txt`, `/sitemap.xml`, broken links, and redirect hops.
-3. **Security (`backend/src/checks/security.js`)**:
-   - Use Node's `node:tls` (`tls.connect`) to inspect certificate validity and expiry date, `fetch` headers for `strict-transport-security`, `content-security-policy`, and `x-frame-options`, and `node:dns/promises` for A/AAAA/MX/TXT records.
-4. **Accessibility (`backend/src/checks/accessibility.js`)**:
-   - Run `axe-core` via headless browser (Playwright/Puppeteer) or DOM checks for missing `alt` text, WCAG contrast ratios, and form `<label>` associations.
-5. **Traffic (`backend/src/checks/traffic.js`)**:
-   - Connect a third-party traffic intelligence API (e.g., Similarweb, Semrush, or DataForSEO) and continue labeling numbers as estimates.
-6. **Google Sign-In (`backend/src/routes/auth.js`)**:
-   - Replace the `/api/auth/google` placeholder with Google OAuth 2.0 ID token verification.
+### Endpoints
+- `POST /api/v1/scan/website` — `{ "url": "https://example.com" }`
+- `POST /api/v1/scan/github` — `{ "username": "torvalds" }`
+- `POST /api/scan/bulk` — `{ "domains": ["example.com", "mysite.org"] }`
+- `GET /api/badge/github/:username.svg` — Embeddable SVG score badge
+- `GET /api/badge/website/:domain.svg` — Embeddable SVG website score badge
+
+### CLI & GitHub Action
+
+```bash
+npx bugbuster scan https://example.com --threshold 80
+npx bugbuster github torvalds --threshold 75
+```
+
+Exits with code `1` if the overall score falls below `--threshold`.
+
+---
+
+## Security Architecture
+- **SSRF Protection**: `assertSafePublicUrl` rejects non-HTTP(S) protocols, localhost, raw IPs, and private/link-local IPv4/IPv6 ranges — including across every redirect hop in `fetchWithTimeout`.
+- **Secret Handling**: Detected GitHub secrets are always masked (`AKIA****WXYZ`) and never stored raw.
+- **Prompt Injection Defense**: All untrusted GitHub bio/repo text sent to Anthropic is stripped of control tags and isolated inside `<untrusted_github_data>` blocks.
+- **OAuth & Auth**: Passwords hashed with `argon2id`, GitHub OAuth uses `state` + PKCE (`S256`) + AES-256-GCM encrypted token storage + full revocation and audit logging.
+- **Headers & Validation**: Helmet, strict CORS allow-list, Origin/CSRF check on mutating requests, Zod schema validation, and parameterized SQLite queries.

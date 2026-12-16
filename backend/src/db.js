@@ -23,7 +23,7 @@ const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
-// Initialize schema for user accounts, saved sites, and saved scan reports
+// Core schema (Website Tester + Shared Auth + GitHub Doctor + Monitors + API Keys)
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -68,6 +68,129 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (subject_key, usage_date)
   );
+
+  CREATE TABLE IF NOT EXISTS github_cache (
+    cache_key TEXT PRIMARY KEY,
+    etag TEXT,
+    payload TEXT NOT NULL,
+    status_code INTEGER NOT NULL DEFAULT 200,
+    cached_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS github_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    share_token TEXT UNIQUE NOT NULL,
+    username TEXT NOT NULL,
+    scan_level TEXT NOT NULL DEFAULT 'quick',
+    is_public INTEGER NOT NULL DEFAULT 1,
+    overall_score INTEGER NOT NULL,
+    grade TEXT NOT NULL DEFAULT 'B',
+    developer_level TEXT NOT NULL DEFAULT 'Growing',
+    sub_scores TEXT NOT NULL,
+    report_json TEXT NOT NULL,
+    is_sample INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS saved_github_profiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    latest_score INTEGER NOT NULL DEFAULT 0,
+    score_history TEXT NOT NULL DEFAULT '[]',
+    last_scanned_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE(user_id, username)
+  );
+
+  CREATE TABLE IF NOT EXISTS github_oauth_tokens (
+    user_id INTEGER PRIMARY KEY,
+    github_user_id TEXT,
+    github_login TEXT NOT NULL,
+    encrypted_token TEXT NOT NULL,
+    scopes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS oauth_states (
+    state TEXT PRIMARY KEY,
+    code_verifier TEXT NOT NULL,
+    user_id INTEGER,
+    redirect_path TEXT,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL,
+    details TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS api_keys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    key_hash TEXT UNIQUE NOT NULL,
+    key_prefix TEXT NOT NULL,
+    last_used_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS monitors (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'website',
+    target TEXT NOT NULL,
+    frequency TEXT NOT NULL DEFAULT 'weekly',
+    alert_threshold INTEGER NOT NULL DEFAULT 70,
+    email_alerts INTEGER NOT NULL DEFAULT 1,
+    last_score INTEGER,
+    last_status TEXT DEFAULT 'ok',
+    last_checked_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE(user_id, mode, target)
+  );
+
+  CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'info',
+    is_read INTEGER NOT NULL DEFAULT 0,
+    link TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
 `);
+
+function addColumnIfMissing(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+addColumnIfMissing('users', 'plan', "TEXT NOT NULL DEFAULT 'free'");
+addColumnIfMissing('users', 'email_verified', 'INTEGER NOT NULL DEFAULT 0');
+addColumnIfMissing('users', 'verify_token_hash', 'TEXT');
+addColumnIfMissing('users', 'reset_token_hash', 'TEXT');
+addColumnIfMissing('users', 'reset_expires_at', 'TEXT');
+addColumnIfMissing('users', 'github_login', 'TEXT');
+addColumnIfMissing('users', 'language', "TEXT NOT NULL DEFAULT 'en'");
+
+addColumnIfMissing('reports', 'is_public', 'INTEGER NOT NULL DEFAULT 1');
 
 export default db;

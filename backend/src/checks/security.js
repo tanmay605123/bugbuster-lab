@@ -1,4 +1,24 @@
 import tls from 'node:tls';
+import { fetchWithTimeout } from '../utils/fetcher.js';
+
+const OUTDATED_JS_PATTERNS = [
+  { name: 'jQuery < 3.5', regex: /jquery[/-](1\.[0-9.]+|2\.[0-9.]+|3\.[0-4]\.[0-9]+)/i, cve: 'CVE-2020-11022 / XSS' },
+  { name: 'Bootstrap 3.x', regex: /bootstrap[/-](3\.[0-9.]+)/i, cve: 'CVE-2019-8331' },
+  { name: 'Lodash < 4.17.21', regex: /lodash[/@-](4\.17\.(?:0|1[0-9]|20))/i, cve: 'CVE-2021-23337' },
+  { name: 'AngularJS 1.x (EOL)', regex: /angular(?:\.min)?\.js|angularjs\/1\./i, cve: 'End-of-Life XSS risks' },
+];
+
+async function probePassivePath(origin, pathName) {
+  try {
+    const res = await fetchWithTimeout(`${origin}${pathName}`, { method: 'GET', redirect: 'manual' }, 2200);
+    const body = (await res.text()).slice(0, 600);
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const isHtmlFallback = /<!doctype html|<html/i.test(body) || contentType.includes('text/html');
+    return { path: pathName, status: res.status, body, isHtmlFallback };
+  } catch {
+    return { path: pathName, status: 0, body: '', isHtmlFallback: false };
+  }
+}
 
 function inspectTlsCertificate(domain) {
   return new Promise((resolve) => {
@@ -15,12 +35,15 @@ function inspectTlsCertificate(domain) {
         host: domain,
         port: 443,
         servername: domain,
+        ALPNProtocols: ['h2', 'http/1.1'],
         rejectUnauthorized: false,
       },
       () => {
         try {
           const cert = socket.getPeerCertificate();
           const protocol = socket.getProtocol();
+          const cipher = socket.getCipher();
+          const alpnProtocol = socket.alpnProtocol || null;
           const authorized = socket.authorized;
           const authError = socket.authorizationError || null;
           socket.end();
@@ -40,6 +63,8 @@ function inspectTlsCertificate(domain) {
             authorized,
             authError,
             protocol,
+            cipherName: cipher?.name || null,
+            alpnProtocol,
             issuer: cert.issuer?.O || cert.issuer?.CN || 'Unknown CA',
             subject: cert.subject?.CN || domain,
             validTo: cert.valid_to,
@@ -70,17 +95,31 @@ function inspectTlsCertificate(domain) {
  * HTTP->HTTPS redirection, and live DNS / SPF / DMARC records.
  */
 export async function runSecurityCheck(snapshot, dnsResult) {
-  const { domain, headers, usedHttps, httpRedirectsToHttps, assetAudit } = snapshot;
-  const tlsInfo = await inspectTlsCertificate(domain);
+  const { domain, headers, setCookies = [], usedHttps, httpRedirectsToHttps, assetAudit, $, finalUrl } = snapshot;
+  const origin = new URL(finalUrl || `https://${domain}/`).origin;
+
+  const [tlsInfo, envProbe, gitProbe, phpProbe, secTxtProbe] = await Promise.all([
+    inspectTlsCertificate(domain),
+    probePassivePath(origin, '/.env'),
+    probePassivePath(origin, '/.git/HEAD'),
+    probePassivePath(origin, '/phpinfo.php'),
+    probePassivePath(origin, '/.well-known/security.txt'),
+  ]);
   const mixedContent = assetAudit?.mixedContent || [];
 
-  const hasHsts = Boolean(headers['strict-transport-security']);
+  const hstsVal = headers['strict-transport-security'] || '';
+  const hasHsts = Boolean(hstsVal);
+  const hasHstsPreload = /preload/i.test(hstsVal);
   const cspHeader = headers['content-security-policy'] || '';
   const hasCsp = Boolean(cspHeader);
   const hasFrameProtection =
     Boolean(headers['x-frame-options']) || /frame-ancestors/i.test(cspHeader);
   const hasNoSniff = /nosniff/i.test(headers['x-content-type-options'] || '');
   const hasReferrerPolicy = Boolean(headers['referrer-policy']);
+  const hasPermissionsPolicy = Boolean(headers['permissions-policy']);
+  const hasCoop = Boolean(headers['cross-origin-opener-policy']);
+  const hasCoep = Boolean(headers['cross-origin-embedder-policy']);
+  const hasCorp = Boolean(headers['cross-origin-resource-policy']);
 
   let score = 100;
   const issues = [];
@@ -205,7 +244,7 @@ export async function runSecurityCheck(snapshot, dnsResult) {
     });
   }
 
-  // 4. DNS & email anti-spoofing lookup (SPF/DMARC)
+  // 4. DNS & email anti-spoofing lookup (SPF/DMARC/CAA/DNSSEC)
   if (!dnsResult.hasSpf || !dnsResult.hasDmarc) {
     score -= 6;
     const missingDns = [!dnsResult.hasSpf && 'SPF', !dnsResult.hasDmarc && 'DMARC']
@@ -225,11 +264,139 @@ export async function runSecurityCheck(snapshot, dnsResult) {
     issues.push({
       id: 'sec-dns',
       category: 'security',
-      title: 'DNS, SPF, and DMARC records verified',
+      title: `DNS, SPF, and DMARC verified${dnsResult.dnssecEnabled ? ' · DNSSEC active' : ''}`,
       status: 'pass',
-      explanation: `DNS resolves reliably (${dnsResult.ipv4[0] || dnsResult.ipv6[0]}) with both SPF and DMARC anti-spoofing records active.`,
-      howToFix: 'Monitor DMARC aggregate reports to ensure legitimate mail senders stay aligned.',
+      explanation: `DNS resolves reliably (${dnsResult.ipv4[0] || dnsResult.ipv6[0]}) with SPF, DMARC${dnsResult.hasCaa ? ', CAA' : ''}${dnsResult.hasDkimHint ? ', DKIM hint' : ''}.`,
+      howToFix: 'Monitor DMARC aggregate reports and consider publishing a CAA record if not yet set.',
       impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  // 5. Passive exposed sensitive files check
+  const exposedFiles = [];
+  if (envProbe.status === 200 && !envProbe.isHtmlFallback && /=/.test(envProbe.body)) exposedFiles.push('/.env');
+  if (gitProbe.status === 200 && !gitProbe.isHtmlFallback && /ref:/i.test(gitProbe.body)) exposedFiles.push('/.git/HEAD');
+  if (phpProbe.status === 200 && /phpinfo|php version/i.test(phpProbe.body)) exposedFiles.push('/phpinfo.php');
+
+  if (exposedFiles.length > 0) {
+    score -= 28;
+    issues.push({
+      id: 'sec-exposed-files',
+      category: 'security',
+      title: `CRITICAL: Sensitive path exposed (${exposedFiles.join(', ')})`,
+      status: 'fail',
+      explanation: `Passive GET check found sensitive internal file(s) publicly accessible at ${exposedFiles.join(', ')}.`,
+      howToFix: 'Block access to dotfiles (.env, .git) and diagnostic files in your web server/CDN immediately and rotate any exposed secrets.',
+      impact: 'High',
+      effort: 'Low',
+    });
+  } else {
+    issues.push({
+      id: 'sec-exposed-files',
+      category: 'security',
+      title: 'No exposed .env, .git, or phpinfo files detected',
+      status: 'pass',
+      explanation: 'Passive probe confirmed common sensitive endpoints are blocked or absent.',
+      howToFix: 'Keep dotfile blocking enabled in production server configuration.',
+      impact: 'High',
+      effort: 'Low',
+    });
+  }
+
+  const hasSecurityTxt =
+    secTxtProbe.status === 200 && !secTxtProbe.isHtmlFallback && /contact:/i.test(secTxtProbe.body);
+
+  // 6. Cookie security flags
+  const insecureCookies = setCookies.filter(
+    (c) => !/secure/i.test(c) || !/httponly/i.test(c) || !/samesite/i.test(c)
+  );
+  if (insecureCookies.length > 0) {
+    score -= 5;
+    issues.push({
+      id: 'sec-cookies',
+      category: 'security',
+      title: `${insecureCookies.length} cookie(s) missing Secure, HttpOnly, or SameSite flags`,
+      status: 'warning',
+      explanation: 'Session or tracking cookies without Secure, HttpOnly, and SameSite=Lax/Strict are vulnerable to interception or CSRF.',
+      howToFix: 'Set `Secure; HttpOnly; SameSite=Lax` on all session and authentication cookies.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  // 7. Outdated JS libraries, SRI & passive open-redirect param check
+  const scriptSrcs = $('script[src]')
+    .toArray()
+    .map((el) => ({ src: el.attribs?.src || '', integrity: el.attribs?.integrity || '' }));
+  const outdatedLibs = [];
+  for (const s of scriptSrcs) {
+    for (const pat of OUTDATED_JS_PATTERNS) {
+      if (pat.regex.test(s.src)) {
+        outdatedLibs.push(`${pat.name} (${pat.cve})`);
+      }
+    }
+  }
+  if (outdatedLibs.length > 0) {
+    score -= 8;
+    issues.push({
+      id: 'sec-outdated-js',
+      category: 'security',
+      title: `Outdated client JS library detected: ${outdatedLibs[0]}`,
+      status: 'warning',
+      explanation: `Detected potentially vulnerable frontend library URL(s): ${outdatedLibs.join(', ')}.`,
+      howToFix: 'Upgrade frontend vendor libraries to actively patched versions and run `npm audit`.',
+      impact: 'Medium',
+      effort: 'Medium',
+    });
+  }
+
+  const externalScriptsNoSri = scriptSrcs.filter(
+    (s) => /^https?:\/\//i.test(s.src) && !s.src.includes(domain) && !s.integrity
+  ).length;
+  if (externalScriptsNoSri > 0) {
+    score -= 3;
+    issues.push({
+      id: 'sec-sri',
+      category: 'security',
+      title: `${externalScriptsNoSri} third-party script(s) lack Subresource Integrity (SRI)`,
+      status: 'warning',
+      explanation: 'External CDN scripts without `integrity="sha384-..."` cannot be verified if the CDN is compromised.',
+      howToFix: 'Add `integrity` + `crossorigin="anonymous"` attributes to static third-party CDN scripts, or self-host bundles.',
+      impact: 'Low',
+      effort: 'Low',
+    });
+  }
+
+  const openRedirectHints = $('a[href]')
+    .toArray()
+    .filter((el) => /[?&](?:redirect|next|returnUrl|url)=https?%3A|[?&](?:redirect|next|returnUrl|url)=https?:\/\//i.test(el.attribs?.href || ''))
+    .length;
+  if (openRedirectHints > 0) {
+    score -= 3;
+    issues.push({
+      id: 'sec-open-redirect-hint',
+      category: 'security',
+      title: `${openRedirectHints} link(s) pass external URLs in redirect/next parameters`,
+      status: 'warning',
+      explanation: 'Links carrying full external URLs in redirect/next query params can enable phishing if the server does not allow-list targets.',
+      howToFix: 'Validate redirect targets against an allow-list of relative paths or trusted origins on the server.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  // Cross-origin isolation & Permissions-Policy summary
+  if (!hasPermissionsPolicy || !hasCoop) {
+    score -= 3;
+    issues.push({
+      id: 'sec-isolation-headers',
+      category: 'security',
+      title: `Missing modern hardening headers (${[!hasPermissionsPolicy && 'Permissions-Policy', !hasCoop && 'COOP'].filter(Boolean).join(', ')})`,
+      status: 'warning',
+      explanation: 'Permissions-Policy restricts browser features (camera/mic/geolocation) and Cross-Origin-Opener-Policy isolates browsing context.',
+      howToFix: 'Add `Permissions-Policy: camera=(), microphone=(), geolocation=()` and `Cross-Origin-Opener-Policy: same-origin`.',
+      impact: 'Low',
       effort: 'Low',
     });
   }
@@ -251,18 +418,32 @@ export async function runSecurityCheck(snapshot, dnsResult) {
       sslIssuer: tlsInfo.issuer || 'N/A',
       sslExpiresInDays: tlsInfo.daysRemaining ?? null,
       tlsProtocol: tlsInfo.protocol || 'N/A',
+      tlsCipher: tlsInfo.cipherName || 'N/A',
+      alpnProtocol: tlsInfo.alpnProtocol || 'http/1.1',
       headers: {
         hsts: hasHsts,
+        hstsPreload: hasHstsPreload,
         csp: hasCsp,
         xFrameOptions: hasFrameProtection,
         xContentTypeOptions: hasNoSniff,
         referrerPolicy: hasReferrerPolicy,
+        permissionsPolicy: hasPermissionsPolicy,
+        coop: hasCoop,
+        coep: hasCoep,
+        corp: hasCorp,
       },
       dnsResolved: dnsResult.resolved,
       ipv4Count: dnsResult.ipv4.length,
       ipv6Count: dnsResult.ipv6.length,
       hasSpf: dnsResult.hasSpf,
       hasDmarc: dnsResult.hasDmarc,
+      hasCaa: dnsResult.hasCaa,
+      hasDkimHint: dnsResult.hasDkimHint,
+      dnssecEnabled: dnsResult.dnssecEnabled,
+      hasSecurityTxt,
+      exposedFilesCount: exposedFiles.length,
+      outdatedLibsCount: outdatedLibs.length,
+      externalScriptsNoSri,
     },
     issues,
   };

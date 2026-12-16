@@ -1,5 +1,41 @@
 import { fetchWithTimeout } from '../utils/fetcher.js';
 
+const STOP_WORDS = new Set([
+  'the', 'and', 'for', 'that', 'with', 'this', 'you', 'your', 'are', 'from', 'have',
+  'not', 'but', 'all', 'can', 'our', 'more', 'will', 'about', 'what', 'when', 'how',
+  'into', 'out', 'has', 'was', 'were', 'been', 'their', 'they', 'them', 'who', 'use',
+]);
+
+function computeKeywordAndReadability($) {
+  const clone = $('body').clone();
+  clone.find('script, style, noscript').remove();
+  const text = clone.text().replace(/\s+/g, ' ').trim();
+  const words = text.toLowerCase().match(/[a-z]{3,}/g) || [];
+  const freq = {};
+  for (const w of words) {
+    if (STOP_WORDS.has(w)) continue;
+    freq[w] = (freq[w] || 0) + 1;
+  }
+  const topKeywords = Object.entries(freq)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([word, count]) => ({
+      word,
+      count,
+      densityPct: words.length ? Number(((count / words.length) * 100).toFixed(1)) : 0,
+    }));
+
+  const sentences = Math.max(1, (text.match(/[.!?]+/g) || []).length);
+  const totalWords = Math.max(1, (text.match(/\b\w+\b/g) || []).length);
+  const syllables = Math.max(totalWords, (text.toLowerCase().match(/[aeiouy]{1,2}/g) || []).length);
+  const flesch = Math.max(
+    0,
+    Math.min(100, Math.round(206.835 - 1.015 * (totalWords / sentences) - 84.6 * (syllables / totalWords)))
+  );
+
+  return { topKeywords, readabilityScore: flesch, wordCount: totalWords };
+}
+
 async function checkLinkStatus(url) {
   try {
     let res = await fetchWithTimeout(url, { method: 'HEAD', redirect: 'follow' }, 3000);
@@ -36,6 +72,25 @@ export async function runSeoCheck(snapshot) {
   const ogTitle = ($('meta[property="og:title"]').attr('content') || '').trim();
   const ogDesc = ($('meta[property="og:description"]').attr('content') || '').trim();
   const ogImage = ($('meta[property="og:image"]').attr('content') || '').trim();
+  const twitterCard = ($('meta[name="twitter:card"]').attr('content') || '').trim();
+  const hreflangCount = $('link[rel="alternate"][hreflang]').length;
+  const manifestHref = ($('link[rel="manifest"]').attr('href') || '').trim();
+  const hasFavicon = $('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').length > 0;
+
+  const headingMap = $('h1, h2, h3, h4, h5, h6')
+    .toArray()
+    .slice(0, 24)
+    .map((el) => ({
+      level: el.tagName.toLowerCase(),
+      text: $(el).text().replace(/\s+/g, ' ').trim().slice(0, 90),
+    }))
+    .filter((h) => h.text);
+
+  const totalImgs = $('img').length;
+  const imgsWithAlt = $('img[alt]').length;
+  const imageAltCoveragePct = totalImgs > 0 ? Math.round((imgsWithAlt / totalImgs) * 100) : 100;
+
+  const { topKeywords, readabilityScore, wordCount } = computeKeywordAndReadability($);
 
   const jsonLdTags = $('script[type="application/ld+json"]').toArray();
   let validJsonLdCount = 0;
@@ -102,6 +157,50 @@ export async function runSeoCheck(snapshot) {
 
   const linkChecks = await Promise.all(linkCandidates.map(checkLinkStatus));
   const brokenLinks = linkChecks.filter((l) => l.isBroken);
+
+  const internalLinks = linkCandidates.filter((u) => {
+    try {
+      return new URL(u).hostname === new URL(finalUrl).hostname;
+    } catch {
+      return false;
+    }
+  });
+  const externalLinksCount = linkCandidates.length - internalLinks.length;
+
+  // Mini same-domain crawl (up to 6 internal pages) to detect duplicate title/meta description
+  let duplicateTitlesCount = 0;
+  let duplicateDescsCount = 0;
+  let crawledPagesCount = 1;
+  const seenTitles = new Set(title ? [title.toLowerCase()] : []);
+  const seenDescs = new Set(metaDesc ? [metaDesc.toLowerCase()] : []);
+
+  const crawlTargets = internalLinks.filter((u) => u !== finalUrl).slice(0, 5);
+  await Promise.allSettled(
+    crawlTargets.map(async (pageUrl) => {
+      try {
+        const res = await fetchWithTimeout(pageUrl, { redirect: 'follow' }, 2200);
+        if (!res.ok) return;
+        const cType = res.headers.get('content-type') || '';
+        if (!cType.includes('text/html')) return;
+        const pageHtml = (await res.text()).slice(0, 120_000);
+        crawledPagesCount += 1;
+        const tMatch = pageHtml.match(/<title[^>]*>([^<]+)<\/title>/i);
+        const dMatch = pageHtml.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i);
+        const tVal = tMatch ? tMatch[1].trim().toLowerCase() : '';
+        const dVal = dMatch ? dMatch[1].trim().toLowerCase() : '';
+        if (tVal) {
+          if (seenTitles.has(tVal)) duplicateTitlesCount += 1;
+          seenTitles.add(tVal);
+        }
+        if (dVal) {
+          if (seenDescs.has(dVal)) duplicateDescsCount += 1;
+          seenDescs.add(dVal);
+        }
+      } catch {
+        // Ignore subpage crawl timeout
+      }
+    })
+  );
 
   let score = 100;
   const issues = [];
@@ -423,6 +522,34 @@ export async function runSeoCheck(snapshot) {
     });
   }
 
+  if (!twitterCard) {
+    score -= 2;
+    issues.push({
+      id: 'seo-twitter-card',
+      category: 'seo',
+      title: 'Missing Twitter / X Card meta tags',
+      status: 'warning',
+      explanation: 'No <meta name="twitter:card"> tag found for rich X/Twitter link previews.',
+      howToFix: 'Add <meta name="twitter:card" content="summary_large_image" /> inside <head>.',
+      impact: 'Low',
+      effort: 'Low',
+    });
+  }
+
+  if (duplicateTitlesCount > 0 || duplicateDescsCount > 0) {
+    score -= 5;
+    issues.push({
+      id: 'seo-duplicate-meta',
+      category: 'seo',
+      title: `Duplicate metadata across crawled pages (${duplicateTitlesCount} title, ${duplicateDescsCount} desc)`,
+      status: 'warning',
+      explanation: `Crawled ${crawledPagesCount} same-domain pages and found duplicate <title> or meta description tags.`,
+      howToFix: 'Give each route a distinct, descriptive <title> and <meta name="description">.',
+      impact: 'Medium',
+      effort: 'Medium',
+    });
+  }
+
   const finalScore = Math.max(15, Math.min(100, Math.round(score)));
   const note =
     brokenLinks.length > 0
@@ -442,10 +569,24 @@ export async function runSeoCheck(snapshot) {
       robotsTxtFound,
       sitemapFound,
       openGraphComplete: missingOg.length === 0,
+      twitterCardPresent: Boolean(twitterCard),
+      hreflangCount,
+      manifestPresent: Boolean(manifestHref),
+      hasFavicon,
       structuredDataBlocks: validJsonLdCount,
       linksChecked: linkChecks.length,
+      internalLinksCount: internalLinks.length,
+      externalLinksCount,
       brokenLinksCount: brokenLinks.length,
       redirectHops: redirectChain.length,
+      imageAltCoveragePct,
+      readabilityScore,
+      wordCount,
+      topKeywords,
+      headingMap,
+      crawledPagesCount,
+      duplicateTitlesCount,
+      duplicateDescsCount,
     },
     issues,
   };

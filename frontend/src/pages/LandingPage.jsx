@@ -3,11 +3,21 @@ import { Link, useNavigate } from 'react-router-dom';
 import HeroIllustration from '../components/HeroIllustration.jsx';
 import Faq from '../components/Faq.jsx';
 import PageHead from '../components/PageHead.jsx';
+import OnboardingTour from '../components/OnboardingTour.jsx';
 import { validateDomainInput } from '../utils/domain.js';
+import { validateGitHubInput } from '../utils/githubUsername.js';
+import { getScanModeSync, setScanMode } from '../utils/secureStorage.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useI18n } from '../context/I18nContext.jsx';
 import { hapticTap } from '../utils/native.js';
 
 const TRY_DOMAINS = ['google.com', 'wikipedia.org', 'github.com'];
+const TRY_GITHUB_USERS = [
+  { label: 'torvalds', value: 'torvalds' },
+  { label: 'gaearon', value: 'gaearon' },
+  { label: 'sindresorhus', value: 'sindresorhus' },
+  { label: 'yourname', value: '' },
+];
 
 const FEATURE_CARDS = [
   {
@@ -159,15 +169,29 @@ function CountUpStat({ target, suffix }) {
  * Page 1: BugBuster Lab Landing Page.
  */
 export default function LandingPage() {
+  const [mode, setMode] = useState(() => getScanModeSync());
   const [domainInput, setDomainInput] = useState('');
+  const [githubInput, setGithubInput] = useState('');
   const [domainError, setDomainError] = useState('');
   const [activeTool, setActiveTool] = useState('speed');
   const inputRef = useRef(null);
   const navigate = useNavigate();
   const { quota, isOnline } = useAuth();
+  const { t } = useI18n();
 
   const remaining = quota?.remainingToday ?? 3;
   const dailyLimit = quota?.dailyLimit ?? 3;
+  const isGithubMode = mode === 'github';
+  const currentValue = isGithubMode ? githubInput : domainInput;
+
+  const handleModeChange = (nextMode) => {
+    if (nextMode === mode) return;
+    hapticTap('light');
+    setMode(nextMode);
+    setScanMode(nextMode);
+    setDomainError('');
+    setTimeout(() => inputRef.current?.focus(), 40);
+  };
 
   const handleScanSubmit = (e) => {
     e.preventDefault();
@@ -181,6 +205,20 @@ export default function LandingPage() {
       );
       return;
     }
+    if (isGithubMode) {
+      const check = validateGitHubInput(githubInput);
+      if (!check.valid) {
+        hapticTap('light');
+        setDomainError(check.error);
+        inputRef.current?.focus();
+        return;
+      }
+      hapticTap('medium');
+      setDomainError('');
+      navigate(`/scan/github/${encodeURIComponent(check.username)}`);
+      return;
+    }
+
     const check = validateDomainInput(domainInput);
     if (!check.valid) {
       hapticTap('light');
@@ -190,13 +228,24 @@ export default function LandingPage() {
     }
     hapticTap('medium');
     setDomainError('');
-    navigate(`/scan/${encodeURIComponent(check.domain)}`);
+    navigate(`/scan/website/${encodeURIComponent(check.domain)}`);
   };
 
   const handleTryDomain = (domain) => {
     hapticTap('light');
     setDomainInput(domain);
     setDomainError('');
+    inputRef.current?.focus();
+  };
+
+  const handleTryGitHub = (chip) => {
+    hapticTap('light');
+    setDomainError('');
+    if (chip.value) {
+      setGithubInput(chip.value);
+    } else {
+      setGithubInput('');
+    }
     inputRef.current?.focus();
   };
 
@@ -220,38 +269,92 @@ export default function LandingPage() {
           Free · {remaining} of {dailyLimit} checks left today
         </div>
 
+        {/* Mode Switch */}
+        <div className="mode-switch-wrap">
+          <div className="mode-switch" role="tablist" aria-label="Audit mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isGithubMode}
+              className={`mode-switch__btn${!isGithubMode ? ' is-active' : ''}`}
+              onClick={() => handleModeChange('website')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+              <span>{t('mode_website')}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isGithubMode}
+              className={`mode-switch__btn${isGithubMode ? ' is-active' : ''}`}
+              onClick={() => handleModeChange('github')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+              </svg>
+              <span>{t('mode_github')}</span>
+            </button>
+          </div>
+        </div>
+
         <h1 id="hero-heading" className="hero-title">
-          Bust every website bug <span className="hero-title-accent">in seconds</span>
+          {isGithubMode ? (
+            <>
+              {t('hero_github_title_1')} <span className="hero-title-accent">{t('hero_github_title_2')}</span>
+            </>
+          ) : (
+            <>
+              {t('hero_website_title_1')} <span className="hero-title-accent">{t('hero_website_title_2')}</span>
+            </>
+          )}
         </h1>
 
         <p className="hero-subtitle">
-          Scan any web address for speed, SEO, security, accessibility, and traffic issues — with plain-language steps to fix every single one.
+          {isGithubMode ? t('hero_github_sub') : t('hero_website_sub')}
         </p>
 
         <form className="scan-form" onSubmit={handleScanSubmit} noValidate>
           <label htmlFor="hero-domain-input" className="sr-only">
-            Website address to test
+            {isGithubMode ? 'GitHub username or profile URL' : 'Website address to test'}
           </label>
           <div className="scan-input-row">
             <input
               ref={inputRef}
               id="hero-domain-input"
               type="text"
-              value={domainInput}
+              value={currentValue}
               onChange={(e) => {
-                setDomainInput(e.target.value);
+                if (isGithubMode) {
+                  setGithubInput(e.target.value);
+                } else {
+                  setDomainInput(e.target.value);
+                }
                 if (domainError) setDomainError('');
               }}
               onFocus={() => {
                 inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}
-              placeholder="Enter a web address (e.g. example.com)"
+              placeholder={
+                isGithubMode
+                  ? 'Enter GitHub username or github.com/username'
+                  : 'Enter a web address (e.g. example.com)'
+              }
               className={`input-field ${domainError ? 'input-error' : ''}`}
               aria-invalid={Boolean(domainError)}
-              aria-describedby={domainError ? 'hero-domain-error' : undefined}
+              aria-describedby={domainError ? 'hero-domain-error' : 'hero-scan-notice'}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
             />
             <button type="submit" className="btn btn-primary" disabled={!isOnline}>
-              {isOnline ? 'Test my website' : 'Offline — Connect to scan'}
+              {!isOnline
+                ? 'Offline — Connect to scan'
+                : isGithubMode
+                  ? t('btn_diagnose_gh')
+                  : t('btn_test_site')}
             </button>
           </div>
           {domainError && (
@@ -268,22 +371,37 @@ export default function LandingPage() {
               for 100 checks/day.
             </p>
           )}
+          <p id="hero-scan-notice" className="scan-consent-notice">
+            {t('consent_notice')}
+          </p>
         </form>
 
         <div className="try-row">
-          <span>Try:</span>
-          {TRY_DOMAINS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              className="try-chip"
-              onClick={() => handleTryDomain(preset)}
-            >
-              {preset}
-            </button>
-          ))}
+          <span>{t('try_label')}</span>
+          {isGithubMode
+            ? TRY_GITHUB_USERS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className="try-chip"
+                  onClick={() => handleTryGitHub(preset)}
+                >
+                  {preset.label}
+                </button>
+              ))
+            : TRY_DOMAINS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="try-chip"
+                  onClick={() => handleTryDomain(preset)}
+                >
+                  {preset}
+                </button>
+              ))}
         </div>
 
+        <OnboardingTour />
         <HeroIllustration />
       </section>
 

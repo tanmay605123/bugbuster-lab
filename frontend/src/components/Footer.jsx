@@ -29,7 +29,10 @@ export default function Footer() {
         <div className="footer-links">
           <a href="/#tools">Tools</a>
           <Link to="/compare">Compare</Link>
+          <Link to="/docs/api">API &amp; CLI</Link>
           <Link to="/pricing">Pricing</Link>
+          <Link to="/privacy">Privacy</Link>
+          <Link to="/terms">Terms</Link>
           <Link to="/login">Log in</Link>
           <Link to="/signup">Sign up</Link>
         </div>

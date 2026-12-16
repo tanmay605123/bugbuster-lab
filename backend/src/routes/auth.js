@@ -1,8 +1,11 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
+import db from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getStore, isSupabaseReady } from '../store/index.js';
 import { getQuotaStatusForSubject } from '../utils/quota.js';
+import { hashPasswordArgon2 } from '../utils/tokenCrypto.js';
 
 const router = express.Router();
 
@@ -106,10 +109,15 @@ router.post('/signup', async (req, res) => {
     }
 
     const store = await getStore();
-    const { token, user } = await store.signupUser(parsed.data);
+    const { token, user, verifyToken } = await store.signupUser(parsed.data);
 
     const quota = await getQuotaStatusForSubject(`user:${user.id}`);
-    return res.status(201).json({ token, user, quota });
+    return res.status(201).json({
+      token,
+      user,
+      quota,
+      ...(verifyToken && !process.env.SMTP_HOST ? { devVerifyPath: `/verify-email?token=${verifyToken}` } : {}),
+    });
   } catch (err) {
     if (err.status) {
       return res.status(err.status).json({ error: err.message, field: err.field });
@@ -223,6 +231,80 @@ router.get('/me', requireAuth, async (req, res) => {
     console.error('Me error:', err);
     return res.status(500).json({ error: 'Could not load user profile.' });
   }
+});
+
+/**
+ * POST /api/auth/verify-email
+ */
+router.post('/verify-email', (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  if (!token) return res.status(400).json({ error: 'Verification token is required.' });
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const row = db.prepare('SELECT id FROM users WHERE verify_token_hash = ?').get(hash);
+  if (!row) {
+    return res.status(400).json({ error: 'Invalid or expired verification token.' });
+  }
+  db.prepare('UPDATE users SET email_verified = 1, verify_token_hash = NULL WHERE id = ?').run(row.id);
+  return res.json({ verified: true });
+});
+
+/**
+ * POST /api/auth/forgot-password
+ */
+router.post('/forgot-password', (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!email) return res.status(400).json({ error: 'Email address is required.' });
+  const row = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+  let devResetPath = null;
+  if (row) {
+    const raw = crypto.randomBytes(24).toString('hex');
+    const hash = crypto.createHash('sha256').update(raw).digest('hex');
+    const expires = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    db.prepare('UPDATE users SET reset_token_hash = ?, reset_expires_at = ? WHERE id = ?').run(hash, expires, row.id);
+    if (!process.env.SMTP_HOST) {
+      devResetPath = `/reset-password?token=${raw}`;
+    }
+  }
+  return res.json({
+    ok: true,
+    message: 'If an account matches that email, a password reset link has been issued.',
+    ...(devResetPath ? { devResetPath } : {}),
+  });
+});
+
+/**
+ * POST /api/auth/reset-password
+ */
+router.post('/reset-password', async (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  const password = String(req.body?.password || '');
+  if (!token || password.length < 8) {
+    return res.status(400).json({ error: 'Valid reset token and a new password (8+ chars) are required.' });
+  }
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const row = db.prepare('SELECT id, reset_expires_at FROM users WHERE reset_token_hash = ?').get(hash);
+  if (!row || (row.reset_expires_at && new Date(row.reset_expires_at).getTime() < Date.now())) {
+    return res.status(400).json({ error: 'Reset link is invalid or expired.' });
+  }
+  const newHash = await hashPasswordArgon2(password);
+  db.prepare('UPDATE users SET password_hash = ?, reset_token_hash = NULL, reset_expires_at = NULL WHERE id = ?').run(newHash, row.id);
+  return res.json({ reset: true });
+});
+
+/**
+ * DELETE /api/auth/account
+ * Permanently deletes the logged-in user's account and all associated data.
+ */
+router.delete('/account', requireAuth, (req, res) => {
+  const numericId = Number(req.user.id);
+  if (!Number.isInteger(numericId)) {
+    return res.status(400).json({ error: 'Account deletion is only supported for local SQLite accounts.' });
+  }
+  db.prepare('DELETE FROM reports WHERE user_id = ?').run(numericId);
+  db.prepare('DELETE FROM github_reports WHERE user_id = ?').run(numericId);
+  db.prepare('DELETE FROM audit_logs WHERE user_id = ?').run(numericId);
+  db.prepare('DELETE FROM users WHERE id = ?').run(numericId);
+  return res.json({ deleted: true });
 });
 
 export default router;

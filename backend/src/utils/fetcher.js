@@ -7,39 +7,72 @@ const USER_AGENT =
 const MAX_HTML_BYTES = 2_000_000;
 
 /**
- * Performs an SSRF-checked fetch with an AbortController timeout so slow or internal servers never compromise or hang a scan.
+ * Performs an SSRF-checked fetch with an AbortController timeout.
+ * When redirect === 'follow', walks redirects manually (max 5 hops) and runs
+ * assertSafePublicUrl() on EVERY hop to prevent redirect-based SSRF.
  */
 export async function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
-  await assertSafePublicUrl(url);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, {
-      ...options,
-      redirect: options.redirect || 'manual',
-      signal: controller.signal,
-      headers: {
-        'user-agent': USER_AGENT,
-        accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        ...(options.headers || {}),
-      },
-    });
-  } finally {
-    clearTimeout(timer);
+  const wantFollow = options.redirect === 'follow';
+  const maxHops = wantFollow ? 5 : 0;
+  let currentUrl = url;
+
+  for (let hop = 0; hop <= maxHops; hop += 1) {
+    await assertSafePublicUrl(currentUrl);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let res;
+    try {
+      res = await fetch(currentUrl, {
+        ...options,
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: {
+          'user-agent': USER_AGENT,
+          accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          ...(options.headers || {}),
+        },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (wantFollow && res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      if (!location) return res;
+      try {
+        await res.arrayBuffer();
+      } catch {
+        // Ignore drain error
+      }
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+
+    return res;
   }
+
+  throw new Error('Too many redirects while fetching target URL.');
 }
 
 /**
- * Checks whether a hostname resolves in public DNS before scanning.
+ * Checks whether a hostname resolves in public DNS before scanning (A, AAAA, MX, SPF, DMARC, CAA, DKIM hint, DNSSEC).
  */
 export async function resolveDomainDns(domain) {
-  const [aResult, aaaaResult, mxResult, txtResult, dmarcResult] = await Promise.allSettled([
-    dns.resolve4(domain),
-    dns.resolve6(domain),
-    dns.resolveMx(domain),
-    dns.resolveTxt(domain),
-    dns.resolveTxt(`_dmarc.${domain}`),
-  ]);
+  const [aResult, aaaaResult, mxResult, txtResult, dmarcResult, caaResult, dkimGoogle, dkimDefault, dohRes] =
+    await Promise.allSettled([
+      dns.resolve4(domain),
+      dns.resolve6(domain),
+      dns.resolveMx(domain),
+      dns.resolveTxt(domain),
+      dns.resolveTxt(`_dmarc.${domain}`),
+      dns.resolveCaa(domain),
+      dns.resolveTxt(`google._domainkey.${domain}`),
+      dns.resolveTxt(`default._domainkey.${domain}`),
+      fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=A`, {
+        headers: { accept: 'application/dns-json' },
+        signal: AbortSignal.timeout(2200),
+      }).then((r) => (r.ok ? r.json() : null)),
+    ]);
 
   const ipv4 = aResult.status === 'fulfilled' ? aResult.value : [];
   const ipv6 = aaaaResult.status === 'fulfilled' ? aaaaResult.value : [];
@@ -47,6 +80,11 @@ export async function resolveDomainDns(domain) {
   const txt = txtResult.status === 'fulfilled' ? txtResult.value.map((parts) => parts.join('')) : [];
   const dmarc =
     dmarcResult.status === 'fulfilled' ? dmarcResult.value.map((parts) => parts.join('')) : [];
+  const caa = caaResult.status === 'fulfilled' ? caaResult.value : [];
+  const hasDkimHint =
+    (dkimGoogle.status === 'fulfilled' && dkimGoogle.value.length > 0) ||
+    (dkimDefault.status === 'fulfilled' && dkimDefault.value.length > 0);
+  const dnssecEnabled = Boolean(dohRes.status === 'fulfilled' && dohRes.value?.AD === true);
 
   return {
     resolved: ipv4.length > 0 || ipv6.length > 0,
@@ -55,8 +93,12 @@ export async function resolveDomainDns(domain) {
     mx,
     txt,
     dmarc,
+    caa,
     hasSpf: txt.some((record) => /v=spf1/i.test(record)),
     hasDmarc: dmarc.some((record) => /v=DMARC1/i.test(record)),
+    hasCaa: caa.length > 0,
+    hasDkimHint,
+    dnssecEnabled,
   };
 }
 
@@ -113,11 +155,17 @@ async function followUrl(startUrl, maxHops = 6) {
   const rawText = await response.text();
   const totalMs = Math.round(performance.now() - totalStart);
   const cappedHtml = rawText.length > MAX_HTML_BYTES ? rawText.slice(0, MAX_HTML_BYTES) : rawText;
+  const setCookies = typeof response.headers.getSetCookie === 'function'
+    ? response.headers.getSetCookie()
+    : response.headers.get('set-cookie')
+      ? [response.headers.get('set-cookie')]
+      : [];
 
   return {
     finalUrl: currentUrl,
     statusCode: response.status,
     headers: headersToObject(response.headers),
+    setCookies,
     redirectChain,
     ttfbMs,
     totalMs,
@@ -178,6 +226,7 @@ export async function probePageAssets($, finalUrl, usedHttps) {
   const scriptUrls = collect('script[src]', 'src', 6);
   const styleUrls = collect('link[rel="stylesheet"][href]', 'href', 5);
   const imageUrls = collect('img[src]', 'src', 6);
+  const fontUrls = collect('link[rel="preload"][as="font"][href], link[href*="fonts.googleapis.com"]', 'href', 4);
 
   // Detect mixed-content URLs when page is served over HTTPS
   const mixedContent = [];
@@ -197,19 +246,21 @@ export async function probePageAssets($, finalUrl, usedHttps) {
     checkMixed('form[action]', 'action', 'form');
   }
 
-  const [scripts, stylesheets, images] = await Promise.all([
+  const [scripts, stylesheets, images, fonts] = await Promise.all([
     Promise.all(scriptUrls.map((u) => probeAsset(u, 'script'))),
     Promise.all(styleUrls.map((u) => probeAsset(u, 'stylesheet'))),
     Promise.all(imageUrls.map((u) => probeAsset(u, 'image'))),
+    Promise.all(fontUrls.map((u) => probeAsset(u, 'font'))),
   ]);
 
-  const allProbed = [...scripts, ...stylesheets, ...images];
+  const allProbed = [...scripts, ...stylesheets, ...images, ...fonts];
   const brokenAssets = allProbed.filter((a) => a.broken);
 
   return {
     scripts,
     stylesheets,
     images,
+    fonts,
     brokenAssets,
     mixedContent,
   };

@@ -18,10 +18,45 @@ function detectFramework(html, $) {
  * without 404/5xx errors, supports mobile viewports, uses proper interactive controls
  * (<button>, <form>, safe target="_blank" links), and gives a clear developer verdict.
  */
+function detectTechStack(html, $, headers = {}) {
+  const framework = detectFramework(html, $);
+  const server = headers.server || '';
+  const poweredBy = headers['x-powered-by'] || '';
+  const cdnHosting = [];
+  if (headers['x-vercel-id'] || /vercel/i.test(server)) cdnHosting.push('Vercel');
+  if (headers['cf-ray'] || /cloudflare/i.test(server)) cdnHosting.push('Cloudflare');
+  if (headers['x-nf-request-id'] || /netlify/i.test(server)) cdnHosting.push('Netlify');
+  if (headers['x-amz-cf-id']) cdnHosting.push('AWS CloudFront');
+  if (/github/i.test(server)) cdnHosting.push('GitHub Pages');
+
+  const uiLibs = [];
+  if (/tailwindcss|--tw-/i.test(html)) uiLibs.push('Tailwind CSS');
+  if (/bootstrap/i.test(html)) uiLibs.push('Bootstrap');
+  if (/MuiBox|MuiButton/i.test(html)) uiLibs.push('Material UI');
+  if (/chakra-/i.test(html)) uiLibs.push('Chakra UI');
+
+  const cms = /wp-content|wp-includes/i.test(html)
+    ? 'WordPress'
+    : /cdn\.shopify\.com/i.test(html)
+      ? 'Shopify'
+      : /webflow/i.test(html)
+        ? 'Webflow'
+        : null;
+
+  return {
+    framework,
+    cms,
+    cdnHosting,
+    uiLibs,
+    serverHeader: server || poweredBy || 'Hidden',
+  };
+}
+
 export async function runFrontendCheck(snapshot) {
-  const { domain, html, $, statusCode, assetAudit } = snapshot;
+  const { domain, html, $, statusCode, assetAudit, headers = {} } = snapshot;
 
   const frameworkDetected = detectFramework(html, $);
+  const techStack = detectTechStack(html, $, headers);
 
   // Measure visible text rendered in initial HTML
   const cloned = $.load ? null : null;
@@ -284,6 +319,7 @@ export async function runFrontendCheck(snapshot) {
       workingProperly,
       verdictLabel,
       frameworkDetected,
+      techStack,
       httpStatus: statusCode,
       brokenAssetsCount: brokenAssets.length,
       brokenAssets: brokenAssets.slice(0, 6),

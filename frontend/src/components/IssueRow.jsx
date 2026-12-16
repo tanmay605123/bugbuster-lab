@@ -17,14 +17,20 @@ const CATEGORY_LABELS = {
   traffic: 'Traffic',
 };
 
+const STACK_OPTIONS = ['Generic', 'React/Vite', 'Next.js', 'Express', 'Nginx', 'Vercel', 'Netlify', 'WordPress'];
+
+function buildAiPrompt(issue) {
+  return `Fix this website audit issue:\n\nIssue: ${issue.title}\nCategory: ${issue.category}\nStatus: ${issue.status} (Impact: ${issue.impact}, Effort: ${issue.effort})\n${issue.wcag ? `WCAG: ${issue.wcag}\n` : ''}Details: ${issue.explanation}\nRecommended Fix: ${issue.howToFix}\n\nProvide clean, production-ready code changes to resolve this without breaking existing functionality.`;
+}
+
 /**
- * Expandable issue card/row displaying issue status (always with text label),
- * plain-language explanation, impact/effort tags, and an accessible "How to fix" expander
- * (or bottom-sheet trigger on mobile when onOpenSheet is supplied).
+ * Expandable issue card/row displaying issue status, WCAG 2.2 tag, estimated score gain,
+ * stack-specific code snippets, "Copy as AI prompt", and "How to fix" expander.
  */
 export default function IssueRow({ issue, defaultExpanded = false, onOpenSheet }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const [copied, setCopied] = useState(false);
+  const [selectedStack, setSelectedStack] = useState('Generic');
+  const [copiedKey, setCopiedKey] = useState('');
   const statusKey = STATUS_LABELS[issue.status] ? issue.status : 'warning';
   const panelId = `fix-panel-${issue.id}`;
 
@@ -42,12 +48,17 @@ export default function IssueRow({ issue, defaultExpanded = false, onOpenSheet }
     setExpanded((prev) => !prev);
   }
 
-  async function handleCopyFix() {
+  async function handleCopy(key, text) {
     hapticTap('light');
-    await copyTextNative(`${issue.title}\n\nHow to fix:\n${issue.howToFix}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    await copyTextNative(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(''), 1800);
   }
+
+  const stackCode =
+    selectedStack !== 'Generic' && issue.stackSnippets?.[selectedStack]
+      ? issue.stackSnippets[selectedStack]
+      : null;
 
   return (
     <article className="card card-interactive issue-card">
@@ -61,6 +72,10 @@ export default function IssueRow({ issue, defaultExpanded = false, onOpenSheet }
             <span className="pill-tag">{CATEGORY_LABELS[issue.category] || issue.category}</span>
             <span className="pill-tag">Impact: {issue.impact}</span>
             <span className="pill-tag">Effort: {issue.effort}</span>
+            {issue.estimatedPoints > 0 && issue.status !== 'pass' && (
+              <span className="status-badge status-pass">+{issue.estimatedPoints} pts</span>
+            )}
+            {issue.wcag && <span className="pill-tag">{issue.wcag}</span>}
           </div>
           <h3 style={{ margin: '4px 0 6px', fontSize: '1.05rem', fontWeight: 700 }}>{issue.title}</h3>
           <p style={{ margin: 0, color: 'var(--text-slate)', fontSize: '0.94rem' }}>{issue.explanation}</p>
@@ -93,18 +108,48 @@ export default function IssueRow({ issue, defaultExpanded = false, onOpenSheet }
 
       {expanded && (
         <div id={panelId} className="issue-fix-box">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <div style={{ fontWeight: 700, color: 'var(--accent)' }}>How to fix</div>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ minHeight: 36, padding: '6px 12px', fontSize: '0.82rem' }}
-              onClick={handleCopyFix}
-            >
-              {copied ? 'Copied' : 'Copy fix'}
-            </button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ minHeight: 34, padding: '4px 10px', fontSize: '0.8rem' }}
+                onClick={() => handleCopy('fix', stackCode || `${issue.title}\n\nHow to fix:\n${issue.howToFix}`)}
+              >
+                {copiedKey === 'fix' ? 'Copied!' : 'Copy fix'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ minHeight: 34, padding: '4px 10px', fontSize: '0.8rem' }}
+                onClick={() => handleCopy('ai', buildAiPrompt(issue))}
+              >
+                {copiedKey === 'ai' ? 'AI Prompt Copied!' : 'Copy as AI prompt'}
+              </button>
+            </div>
           </div>
-          <div>{issue.howToFix}</div>
+
+          <div style={{ marginBottom: issue.stackSnippets ? 10 : 0 }}>{issue.howToFix}</div>
+
+          {issue.stackSnippets && (
+            <div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                {STACK_OPTIONS.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`btn ${selectedStack === st ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ minHeight: 30, padding: '3px 10px', fontSize: '0.78rem' }}
+                    onClick={() => setSelectedStack(st)}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+              {stackCode && <pre className="code-block">{stackCode}</pre>}
+            </div>
+          )}
         </div>
       )}
     </article>
