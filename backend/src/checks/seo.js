@@ -33,6 +33,20 @@ function computeKeywordAndReadability($) {
     Math.min(100, Math.round(206.835 - 1.015 * (totalWords / sentences) - 84.6 * (syllables / totalWords)))
   );
 
+  if (brokenInternalCount > 0) {
+    score -= Math.min(10, brokenInternalCount * 4);
+    issues.push({
+      id: 'seo-broken-internal',
+      category: 'seo',
+      title: `${brokenInternalCount} broken internal link(s) (4xx/5xx) across crawled pages`,
+      status: 'warning',
+      explanation: `Crawled ${crawledPagesCount} internal URLs on ${domain} and found ${brokenInternalCount} returning HTTP error status codes.`,
+      howToFix: 'Update or redirect dead internal URLs (301/410) so crawlers and visitors never hit 404 dead ends.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
   return { topKeywords, readabilityScore: flesch, wordCount: totalWords };
 }
 
@@ -49,9 +63,37 @@ async function checkLinkStatus(url) {
     }
     // 403/429 often come from anti-bot rules on external sites; only flag true 404/410/5xx as broken
     const isBroken = res.status === 404 || res.status === 410 || res.status >= 500;
-    return { url, status: res.status, isBroken };
+    if (brokenInternalCount > 0) {
+    score -= Math.min(10, brokenInternalCount * 4);
+    issues.push({
+      id: 'seo-broken-internal',
+      category: 'seo',
+      title: `${brokenInternalCount} broken internal link(s) (4xx/5xx) across crawled pages`,
+      status: 'warning',
+      explanation: `Crawled ${crawledPagesCount} internal URLs on ${domain} and found ${brokenInternalCount} returning HTTP error status codes.`,
+      howToFix: 'Update or redirect dead internal URLs (301/410) so crawlers and visitors never hit 404 dead ends.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  return { url, status: res.status, isBroken };
   } catch (err) {
-    return { url, status: 0, isBroken: false, error: err?.message || 'Timeout' };
+    if (brokenInternalCount > 0) {
+    score -= Math.min(10, brokenInternalCount * 4);
+    issues.push({
+      id: 'seo-broken-internal',
+      category: 'seo',
+      title: `${brokenInternalCount} broken internal link(s) (4xx/5xx) across crawled pages`,
+      status: 'warning',
+      explanation: `Crawled ${crawledPagesCount} internal URLs on ${domain} and found ${brokenInternalCount} returning HTTP error status codes.`,
+      howToFix: 'Update or redirect dead internal URLs (301/410) so crawlers and visitors never hit 404 dead ends.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
+
+  return { url, status: 0, isBroken: false, error: err?.message || 'Timeout' };
   }
 }
 
@@ -167,40 +209,50 @@ export async function runSeoCheck(snapshot) {
   });
   const externalLinksCount = linkCandidates.length - internalLinks.length;
 
-  // Mini same-domain crawl (up to 6 internal pages) to detect duplicate title/meta description
+  // Same-domain crawl (up to 25 total pages including homepage) for duplicate meta & 404 detection
   let duplicateTitlesCount = 0;
   let duplicateDescsCount = 0;
+  let brokenInternalCount = 0;
   let crawledPagesCount = 1;
   const seenTitles = new Set(title ? [title.toLowerCase()] : []);
   const seenDescs = new Set(metaDesc ? [metaDesc.toLowerCase()] : []);
 
-  const crawlTargets = internalLinks.filter((u) => u !== finalUrl).slice(0, 5);
-  await Promise.allSettled(
-    crawlTargets.map(async (pageUrl) => {
-      try {
-        const res = await fetchWithTimeout(pageUrl, { redirect: 'follow' }, 2200);
-        if (!res.ok) return;
-        const cType = res.headers.get('content-type') || '';
-        if (!cType.includes('text/html')) return;
-        const pageHtml = (await res.text()).slice(0, 120_000);
-        crawledPagesCount += 1;
-        const tMatch = pageHtml.match(/<title[^>]*>([^<]+)<\/title>/i);
-        const dMatch = pageHtml.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i);
-        const tVal = tMatch ? tMatch[1].trim().toLowerCase() : '';
-        const dVal = dMatch ? dMatch[1].trim().toLowerCase() : '';
-        if (tVal) {
-          if (seenTitles.has(tVal)) duplicateTitlesCount += 1;
-          seenTitles.add(tVal);
+  const crawlTargets = Array.from(new Set(internalLinks.filter((u) => u !== finalUrl))).slice(0, 24);
+  const crawlDeadline = Date.now() + 3500;
+  for (let i = 0; i < crawlTargets.length && Date.now() < crawlDeadline; i += 6) {
+    const batch = crawlTargets.slice(i, i + 6);
+    await Promise.allSettled(
+      batch.map(async (pageUrl) => {
+        try {
+          const res = await fetchWithTimeout(pageUrl, { redirect: 'follow' }, 1600);
+          if (res.status >= 400) {
+            brokenInternalCount += 1;
+            crawledPagesCount += 1;
+            return;
+          }
+          if (!res.ok) return;
+          const cType = res.headers.get('content-type') || '';
+          if (!cType.includes('text/html')) return;
+          const pageHtml = (await res.text()).slice(0, 120_000);
+          crawledPagesCount += 1;
+          const tMatch = pageHtml.match(/<title[^>]*>([^<]+)<\/title>/i);
+          const dMatch = pageHtml.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i);
+          const tVal = tMatch ? tMatch[1].trim().toLowerCase() : '';
+          const dVal = dMatch ? dMatch[1].trim().toLowerCase() : '';
+          if (tVal) {
+            if (seenTitles.has(tVal)) duplicateTitlesCount += 1;
+            seenTitles.add(tVal);
+          }
+          if (dVal) {
+            if (seenDescs.has(dVal)) duplicateDescsCount += 1;
+            seenDescs.add(dVal);
+          }
+        } catch {
+          // Ignore subpage crawl timeout
         }
-        if (dVal) {
-          if (seenDescs.has(dVal)) duplicateDescsCount += 1;
-          seenDescs.add(dVal);
-        }
-      } catch {
-        // Ignore subpage crawl timeout
-      }
-    })
-  );
+      })
+    );
+  }
 
   let score = 100;
   const issues = [];
@@ -555,6 +607,20 @@ export async function runSeoCheck(snapshot) {
     brokenLinks.length > 0
       ? `${brokenLinks.length} broken link(s) found; ${sitemapFound ? 'sitemap verified' : 'sitemap missing'}.`
       : `${title ? 'Title' : 'Missing title'} & ${metaDesc ? 'meta description' : 'missing description'} · ${sitemapFound ? 'sitemap found' : 'no sitemap'}.`;
+
+  if (brokenInternalCount > 0) {
+    score -= Math.min(10, brokenInternalCount * 4);
+    issues.push({
+      id: 'seo-broken-internal',
+      category: 'seo',
+      title: `${brokenInternalCount} broken internal link(s) (4xx/5xx) across crawled pages`,
+      status: 'warning',
+      explanation: `Crawled ${crawledPagesCount} internal URLs on ${domain} and found ${brokenInternalCount} returning HTTP error status codes.`,
+      howToFix: 'Update or redirect dead internal URLs (301/410) so crawlers and visitors never hit 404 dead ends.',
+      impact: 'Medium',
+      effort: 'Low',
+    });
+  }
 
   return {
     category: 'seo',

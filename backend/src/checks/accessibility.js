@@ -267,6 +267,9 @@ export async function runAccessibilityCheck(snapshot) {
     'a11y-zoom': 'WCAG 1.4.4 Resize Text (Level AA)',
     'a11y-empty-controls': 'WCAG 4.1.2 Name, Role, Value (Level A)',
     'a11y-landmarks': 'WCAG 1.3.1 Info and Relationships (Level A)',
+    'a11y-skip-link': 'WCAG 2.4.1 Bypass Blocks (Level A)',
+    'a11y-aria-focus': 'WCAG 2.4.3 Focus Order (Level A)',
+    'a11y-duplicate-ids': 'WCAG 4.1.1 Parsing / 4.1.2 Name, Role, Value (Level A)',
   };
   for (const iss of issues) {
     if (!iss.wcag && WCAG_MAP[iss.id]) iss.wcag = WCAG_MAP[iss.id];

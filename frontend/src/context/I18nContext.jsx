@@ -20,7 +20,7 @@ const TRANSLATIONS = {
     hero_github_title_1: 'Diagnose & upgrade your GitHub',
     hero_github_title_2: 'in seconds',
     hero_github_sub:
-      'Audit any GitHub profile and repositories for documentation, secret leaks, security, activity, and portfolio polish — plus AI-ready fixes.',
+      "Don't just see what's wrong with your GitHub. Fix it in one click. Audit docs, secret leaks, recruiter readiness & activity.",
     btn_test_site: 'Test my website',
     btn_diagnose_gh: 'Diagnose GitHub',
     try_label: 'Try:',

@@ -144,9 +144,16 @@ async function queryOsvVulnerabilities(packages = []) {
     (data.results || []).forEach((item, idx) => {
       if (Array.isArray(item.vulns) && item.vulns.length > 0) {
         const pkg = packages[idx];
+        const firstFixed =
+          item.vulns
+            .flatMap((v) => v.affected || [])
+            .flatMap((a) => a.ranges || [])
+            .flatMap((r) => r.events || [])
+            .find((e) => e.fixed)?.fixed || 'latest patched release';
         vulns.push({
           package: pkg.name,
           version: pkg.version || 'unspecified',
+          fixedVersion: firstFixed,
           ecosystem: pkg.ecosystem,
           repo: pkg.repo,
           count: item.vulns.length,
@@ -188,6 +195,46 @@ function extractDepsFromRequirements(text, repoName) {
       out.push({ name: match[1], version: match[2], ecosystem: 'PyPI', repo: repoName });
     }
     if (out.length >= 10) break;
+  }
+  return out;
+}
+
+function extractDepsFromPomXml(text, repoName) {
+  const out = [];
+  const regex = /<dependency>[\s\S]*?<groupId>([^<]+)<\/groupId>[\s\S]*?<artifactId>([^<]+)<\/artifactId>[\s\S]*?<version>([^<$][^<]*)<\/version>[\s\S]*?<\/dependency>/gi;
+  let match;
+  while ((match = regex.exec(String(text || ''))) !== null) {
+    out.push({
+      name: `${match[1].trim()}:${match[2].trim()}`,
+      version: match[3].trim(),
+      ecosystem: 'Maven',
+      repo: repoName,
+    });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+function extractDepsFromCargoToml(text, repoName) {
+  const out = [];
+  let inDeps = false;
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('[')) {
+      inDeps = /^\[dependencies\]/i.test(trimmed);
+      continue;
+    }
+    if (!inDeps || !trimmed || trimmed.startsWith('#')) continue;
+    const m = trimmed.match(/^([a-zA-Z0-9_-]+)\s*=\s*"([~^=]*\d[^"]*)"/);
+    if (m) {
+      out.push({
+        name: m[1],
+        version: m[2].replace(/^[~^=]+/, ''),
+        ecosystem: 'crates.io',
+        repo: repoName,
+      });
+      if (out.length >= 8) break;
+    }
   }
   return out;
 }
@@ -649,7 +696,62 @@ export async function runGitHubScan(username, { scanLevel = 'quick', tokenOverri
 
         // Scan README & package.json/env-like files if small
         if (readmeRes?.text) {
-          allLeakedSecrets.push(...scanTextForSecrets(readmeRes.text, `${repo.name}/README.md`));
+          allLeakedSecrets.push(
+            ...scanTextForSecrets(readmeRes.text, `${repo.name}/README.md`, {
+              repo: repo.name,
+              filePath: 'README.md',
+              commitDate: repo.pushed_at,
+              repoStars: repo.stargazers_count || 0,
+            })
+          );
+        }
+
+        // Scan exposed .env or credential config files in tree (up to 2 files per repo)
+        for (const risky of (treeRisks.secretFiles || []).slice(0, 2)) {
+          try {
+            const rf = await githubFetchFileText(profile.login, repo.name, risky.path, { tokenOverride });
+            if (rf?.text) {
+              const foundInFile = scanTextForSecrets(rf.text.slice(0, 12000), `${repo.name}/${risky.path}`, {
+                repo: repo.name,
+                filePath: risky.path,
+                commitDate: repo.pushed_at,
+                repoStars: repo.stargazers_count || 0,
+              });
+              if (foundInFile.length) {
+                allLeakedSecrets.push(...foundInFile);
+              } else {
+                allLeakedSecrets.push({
+                  id: `sec-file-${repo.name}-${risky.path.replace(/[^a-z0-9]/gi, '-')}`.slice(0, 32),
+                  type: risky.reason,
+                  provider: 'Generic',
+                  ruleName: 'exposed-sensitive-file',
+                  severity: 'High',
+                  confidence: 'Medium',
+                  maskedPreview: `${risky.path.slice(0, 4)}****file`,
+                  location: `${repo.name}/${risky.path}`,
+                  repo: repo.name,
+                  filePath: risky.path,
+                  lineNumber: 1,
+                  daysPublic: repo.pushed_at
+                    ? Math.max(0, Math.floor((Date.now() - new Date(repo.pushed_at).getTime()) / 86400_000))
+                    : 1,
+                  commitCount: 1,
+                  repoStars: repo.stargazers_count || 0,
+                  status: 'open',
+                  steps: [
+                    { stepNumber: 1, title: 'Rotate or revoke the key now', done: false },
+                    { stepNumber: 2, title: 'Check usage logs', done: false },
+                    { stepNumber: 3, title: 'Remove the secret from the code', done: false },
+                    { stepNumber: 4, title: 'Clean the git history', done: false },
+                    { stepNumber: 5, title: 'Prevent it from happening again', done: false },
+                    { stepNumber: 6, title: 'Verify with a fresh scan', done: false },
+                  ],
+                });
+              }
+            }
+          } catch {
+            // Skip unreadable file
+          }
         }
 
         // Parse dependencies for OSV.dev CVE lookup (top 4 repos)
@@ -657,16 +759,33 @@ export async function runGitHubScan(username, { scanLevel = 'quick', tokenOverri
           const pkgFile = await githubFetchFileText(profile.login, repo.name, 'package.json', { tokenOverride });
           if (pkgFile?.text) {
             allDepPackages.push(...extractDepsFromPackageJson(pkgFile.text, repo.name));
-            allLeakedSecrets.push(...scanTextForSecrets(pkgFile.text, `${repo.name}/package.json`));
+            allLeakedSecrets.push(
+              ...scanTextForSecrets(pkgFile.text, `${repo.name}/package.json`, {
+                repo: repo.name,
+                filePath: 'package.json',
+                commitDate: repo.pushed_at,
+                repoStars: repo.stargazers_count || 0,
+              })
+            );
           }
         } else if (lowerPaths.has('requirements.txt')) {
           const reqFile = await githubFetchFileText(profile.login, repo.name, 'requirements.txt', { tokenOverride });
           if (reqFile?.text) {
             allDepPackages.push(...extractDepsFromRequirements(reqFile.text, repo.name));
           }
+        } else if (lowerPaths.has('pom.xml')) {
+          const pomFile = await githubFetchFileText(profile.login, repo.name, 'pom.xml', { tokenOverride });
+          if (pomFile?.text) {
+            allDepPackages.push(...extractDepsFromPomXml(pomFile.text, repo.name));
+          }
+        } else if (lowerPaths.has('cargo.toml')) {
+          const cargoFile = await githubFetchFileText(profile.login, repo.name, 'Cargo.toml', { tokenOverride });
+          if (cargoFile?.text) {
+            allDepPackages.push(...extractDepsFromCargoToml(cargoFile.text, repo.name));
+          }
         }
 
-        // Inspect recent commits for email exposure & commit message quality + latest commit patch for secrets
+        // Inspect recent commits for email exposure & commit message quality + latest 2 commit diffs for secrets
         const commits = Array.isArray(commitsRes.data) ? commitsRes.data : [];
         let verifiedCommits = 0;
         for (const c of commits) {
@@ -679,22 +798,36 @@ export async function runGitHubScan(username, { scanLevel = 'quick', tokenOverri
           if (c.commit?.verification?.verified) verifiedCommits += 1;
         }
 
-        // Scan latest commit diff for leaked secrets (first 4 repos to respect rate limits)
-        if (commits[0]?.sha && repoReports.length < 4) {
-          try {
-            const commitDetail = await githubFetchJson(
-              `/repos/${encodeURIComponent(profile.login)}/${encodeURIComponent(repo.name)}/commits/${commits[0].sha}`,
-              { tokenOverride }
-            );
-            for (const f of commitDetail.data?.files || []) {
-              if (f.patch) {
-                allLeakedSecrets.push(
-                  ...scanTextForSecrets(f.patch.slice(0, 8000), `${repo.name}:${f.filename}@${commits[0].sha.slice(0, 7)}`)
-                );
+        // Scan recent commit diffs for leaked secrets (first 4 repos, up to 2 commits each)
+        if (commits.length && repoReports.length < 4) {
+          for (const commitItem of commits.slice(0, 2)) {
+            if (!commitItem?.sha) continue;
+            try {
+              const commitDetail = await githubFetchJson(
+                `/repos/${encodeURIComponent(profile.login)}/${encodeURIComponent(repo.name)}/commits/${commitItem.sha}`,
+                { tokenOverride }
+              );
+              const commitDate = commitItem.commit?.author?.date || repo.pushed_at;
+              for (const f of commitDetail.data?.files || []) {
+                if (f.patch) {
+                  allLeakedSecrets.push(
+                    ...scanTextForSecrets(
+                      f.patch.slice(0, 8000),
+                      `${repo.name}:${f.filename}@${commitItem.sha.slice(0, 7)}`,
+                      {
+                        repo: repo.name,
+                        filePath: f.filename,
+                        commitDate,
+                        commitCount: 1,
+                        repoStars: repo.stargazers_count || 0,
+                      }
+                    )
+                  );
+                }
               }
+            } catch {
+              // Skip commit patch scan if unavailable
             }
-          } catch {
-            // Skip commit patch scan if unavailable
           }
         }
 
@@ -1155,10 +1288,24 @@ export async function runGitHubScan(username, { scanLevel = 'quick', tokenOverri
   // A3.4 DEVELOPER BRAND QUALITY [public]
   // =========================================================================
   const conventionalCount = allCommitMessages.filter((m) => CONVENTIONAL_RE.test(m)).length;
-  const lowEffortCount = allCommitMessages.filter((m) => LOW_EFFORT_COMMIT_RE.test(m)).length;
+  const lowEffortMessages = allCommitMessages.filter((m) => LOW_EFFORT_COMMIT_RE.test(m));
+  const lowEffortCount = lowEffortMessages.length;
   const conventionalRatio = allCommitMessages.length
     ? Math.round((conventionalCount / allCommitMessages.length) * 100)
     : 0;
+
+  const commitCoachExamples = lowEffortMessages.slice(0, 5).map((msg, idx) => {
+    const clean = msg.toLowerCase();
+    const suggested =
+      clean.includes('fix')
+        ? 'fix(api): handle validation edge case & update error response'
+        : clean.includes('wip')
+          ? 'feat: scaffold core module with initial unit tests'
+          : clean.includes('update') || clean.includes('changes')
+            ? 'refactor: clean up handler logic and improve readability'
+            : `feat: implement milestone update #${idx + 1} with docs`;
+    return { original: msg, suggested };
+  });
 
   checks.push({
     id: 'gh-brand-commits',
@@ -1220,6 +1367,13 @@ export async function runGitHubScan(username, { scanLevel = 'quick', tokenOverri
     cleanupCandidates,
     depVulnerabilities: depVulns,
     leakedSecretsSummary: allLeakedSecrets.slice(0, 12),
+    secretFindings: allLeakedSecrets.slice(0, 20),
+    commitCoach: {
+      totalAnalyzed: allCommitMessages.length,
+      conventionalRatio,
+      weakCount: lowEffortCount,
+      examples: commitCoachExamples,
+    },
     deepMetrics,
     stats: {
       totalRepos: allRepos.length,

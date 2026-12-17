@@ -67,8 +67,15 @@ Generate an API key at `/docs/api` (after signing in), then pass `X-API-Key: bb_
 - `POST /api/v1/scan/website` — `{ "url": "https://example.com" }`
 - `POST /api/v1/scan/github` — `{ "username": "torvalds" }`
 - `POST /api/scan/bulk` — `{ "domains": ["example.com", "mysite.org"] }`
-- `GET /api/badge/github/:username.svg` — Embeddable SVG score badge
+- `GET /badge/github/:username.svg` (and `/api/badge/github/:username.svg`) — Opt-in embeddable SVG score badge (24-hour cache)
+- `GET /api/badge/github/:username/card.svg` — 1200×630 shareable report card image
 - `GET /api/badge/website/:domain.svg` — Embeddable SVG website score badge
+- `PATCH /api/github/reports/:token/role` — Instant Target Role & Seniority recompute without re-fetching GitHub
+- `GET|PATCH /api/github/secrets/:findingId` — Masked-only Secret Rescue step state & false-positive dismissal
+- `POST /api/github/portfolio-convert` — Grounded Project-to-Portfolio generator (`[ADD DETAIL HERE]` placeholders when unknown)
+- `POST /api/github/starter-repo` — Deep Scan starter repository creator (with audit logging)
+- `GET|PATCH /api/github/roadmap/:username` — Persisted 30-day roadmap tasks
+- `GET|POST|DELETE /api/leaderboards` — Opt-in college/city/role leaderboards & Most Improved tracking
 
 ### CLI & GitHub Action
 
@@ -87,3 +94,17 @@ Exits with code `1` if the overall score falls below `--threshold`.
 - **Prompt Injection Defense**: All untrusted GitHub bio/repo text sent to Anthropic is stripped of control tags and isolated inside `<untrusted_github_data>` blocks.
 - **OAuth & Auth**: Passwords hashed with `argon2id`, GitHub OAuth uses `state` + PKCE (`S256`) + AES-256-GCM encrypted token storage + full revocation and audit logging.
 - **Headers & Validation**: Helmet, strict CORS allow-list, Origin/CSRF check on mutating requests, Zod schema validation, and parameterized SQLite queries.
+
+---
+
+## Recruiter's Eye and Secret Rescue UI
+
+BugBuster Lab's GitHub report exposes two signature coaching views inside the `[Overview] [Recruiter's Eye] [Repositories] [Security] [Roadmap] [Fixes]` tab architecture:
+
+1. **Recruiter's Eye View** ([`RecruitersEyeTab.jsx`](frontend/src/components/recruiter/RecruitersEyeTab.jsx)):
+   - Simulates a hiring reviewer's first 30 seconds using `HotspotMock` (interactive pulsing landmarks `1–5`), `RecruiterScanPlayer` (8-second sped-up walkthrough with Pause/Replay/Skip and a static fallback when `prefers-reduced-motion: reduce` is enabled), `ScoreRing`, `SubScoreBar`, `StrengthConcernCard`, `QuickWinCard`, and a sortable/searchable `EvidenceTable`.
+   - Changing the Target Role (`Frontend`, `Backend`, `Full-stack`, `AI/ML`, `Data`, `Embedded/Robotics`, `DevOps`, `Mobile`, `Intern/Student`, `Freelancer`) or Seniority (`Student`, `Junior`, `Mid`) calls `computeRecruiterViewClient` ([`recruiterScoring.js`](frontend/src/utils/recruiterScoring.js)) and [`gapAnalysisClient.js`](frontend/src/utils/gapAnalysisClient.js) to recompute Hireability, Role Fit, Quick Wins, and Evidence instantly from cached report signals without re-fetching GitHub. All scoring rules are documented in [`docs/scoring.md`](docs/scoring.md).
+2. **Secret Rescue Plan** ([`SecretRescuePage.jsx`](frontend/src/pages/SecretRescuePage.jsx) at `/rescue/:findingId` and [`SecurityTab.jsx`](frontend/src/components/security/SecurityTab.jsx)):
+   - Displays a sticky triage header (`SeverityChip`, `MaskedSecretBox`, public exposure stats), `RescueQueue`, and the 6-step `RescueStepper` (`Rotate`, `Check logs`, `Move to env`, `Clean git history` with `git filter-repo`/BFG guides, `Prevent regressions`, `Verify via re-scan`).
+   - Full secret values never leave the scanner memory (`redactSecretFindingsForPublicScan` and `stripSecretsFromText`). Public scans of another developer's account show only the repo-level notice and a safe private outreach message template.
+   - Standalone mock fixtures live at [`frontend/src/mocks/recruiterView.json`](frontend/src/mocks/recruiterView.json) and [`frontend/src/mocks/secretFindings.json`](frontend/src/mocks/secretFindings.json) so both screens work offline or before API keys are configured.

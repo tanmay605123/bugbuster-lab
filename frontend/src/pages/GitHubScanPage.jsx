@@ -6,6 +6,7 @@ import { validateGitHubInput } from '../utils/githubUsername.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { hapticError, hapticSuccess, hapticTap } from '../utils/native.js';
 import { saveScanToHistory } from '../utils/secureStorage.js';
+import { SENIORITY_LEVELS, TARGET_ROLES } from '../utils/targetRoles.js';
 
 const GITHUB_SCAN_STEPS = [
   'Fetching profile',
@@ -14,16 +15,6 @@ const GITHUB_SCAN_STEPS = [
   'Scanning for secrets',
   'Reviewing activity',
   'Calculating score',
-];
-
-const TARGET_ROLES = [
-  'Full-stack',
-  'Frontend',
-  'Backend',
-  'AI-ML',
-  'Embedded-Robotics',
-  'Student',
-  'Freelancer',
 ];
 
 export default function GitHubScanPage() {
@@ -37,7 +28,21 @@ export default function GitHubScanPage() {
   const [oauthConnected, setOauthConnected] = useState(false);
   const [oauthLogin, setOauthLogin] = useState(null);
   const [scanLevel, setScanLevel] = useState('quick');
-  const [targetRole, setTargetRole] = useState('Full-stack');
+  const [targetRoles, setTargetRoles] = useState(['Full-stack']);
+  const [seniority, setSeniority] = useState('Junior');
+
+  const toggleRoleChip = (role) => {
+    hapticTap('light');
+    setTargetRoles((prev) => {
+      if (prev.includes(role)) {
+        return prev.length > 1 ? prev.filter((r) => r !== role) : prev;
+      }
+      if (prev.length >= 2) {
+        return [prev[1], role];
+      }
+      return [...prev, role];
+    });
+  };
 
   const [error, setError] = useState('');
   const [errorMeta, setErrorMeta] = useState({ code: '', suggestions: [], retryAfterSeconds: null });
@@ -118,7 +123,9 @@ export default function GitHubScanPage() {
           body: {
             username: profile.login,
             scanLevel,
-            targetRole,
+            targetRole: targetRoles[0] || 'Full-stack',
+            targetRoles,
+            seniority,
           },
         }),
         new Promise((r) => setTimeout(r, 1950)),
@@ -301,49 +308,78 @@ export default function GitHubScanPage() {
             </div>
           </div>
 
-          {/* Scan Options */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14, marginBottom: 22 }}>
+          {/* Target Role (max 2) + Seniority + Scan Depth */}
+          <div style={{ display: 'grid', gap: 16, marginBottom: 22 }}>
             <div>
-              <label htmlFor="gh-target-role" className="field-label">
-                Target career role (for roadmap &amp; Enhancer)
-              </label>
-              <select
-                id="gh-target-role"
-                className="input-field"
-                value={targetRole}
-                onChange={(e) => setTargetRole(e.target.value)}
-              >
-                {TARGET_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
+                <span className="field-label" style={{ margin: 0 }}>
+                  What are you aiming for? (Select up to 2 roles)
+                </span>
+                <span className="pill-tag">{targetRoles.length}/2 selected</span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="group" aria-label="Target career roles">
+                {TARGET_ROLES.map((role) => {
+                  const selected = targetRoles.includes(role);
+                  return (
+                    <button
+                      key={role}
+                      type="button"
+                      aria-pressed={selected}
+                      className={selected ? 'btn btn-primary' : 'btn btn-secondary'}
+                      style={{ minHeight: 40, padding: '6px 14px', fontSize: '0.85rem', borderRadius: 9999 }}
+                      onClick={() => toggleRoleChip(role)}
+                    >
+                      {selected ? `✓ ${role}` : role}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div>
-              <span className="field-label">Scan depth</span>
-              <div className="segmented-control" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-                <button
-                  type="button"
-                  className={`segmented-control__btn${scanLevel === 'quick' ? ' is-active' : ''}`}
-                  onClick={() => setScanLevel('quick')}
-                >
-                  Quick Scan (Public)
-                </button>
-                <button
-                  type="button"
-                  className={`segmented-control__btn${scanLevel === 'deep' ? ' is-active' : ''}`}
-                  onClick={() => {
-                    if (!oauthConnected) {
-                      navigate(`/github/connect?next=${encodeURIComponent(`/scan/github/${profile.login}`)}`);
-                      return;
-                    }
-                    setScanLevel('deep');
-                  }}
-                >
-                  {oauthConnected ? `Deep Scan (@${oauthLogin})` : 'Deep Scan (OAuth)'}
-                </button>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }}>
+              <div>
+                <span className="field-label">Experience level</span>
+                <div className="segmented-control" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+                  {SENIORITY_LEVELS.map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      className={`segmented-control__btn${seniority === lvl ? ' is-active' : ''}`}
+                      onClick={() => {
+                        hapticTap('light');
+                        setSeniority(lvl);
+                      }}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="field-label">Scan depth</span>
+                <div className="segmented-control" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+                  <button
+                    type="button"
+                    className={`segmented-control__btn${scanLevel === 'quick' ? ' is-active' : ''}`}
+                    onClick={() => setScanLevel('quick')}
+                  >
+                    Quick Scan (Public)
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-control__btn${scanLevel === 'deep' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      if (!oauthConnected) {
+                        navigate(`/github/connect?next=${encodeURIComponent(`/scan/github/${profile.login}`)}`);
+                        return;
+                      }
+                      setScanLevel('deep');
+                    }}
+                  >
+                    {oauthConnected ? `Deep Scan (@${oauthLogin})` : 'Deep Scan (OAuth)'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

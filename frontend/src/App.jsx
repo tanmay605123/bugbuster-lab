@@ -22,10 +22,12 @@ const ResultsPage = lazy(() => import('./pages/ResultsPage.jsx'));
 const ReportPage = lazy(() => import('./pages/ReportPage.jsx'));
 const GitHubReportPage = lazy(() => import('./pages/GitHubReportPage.jsx'));
 const GitHubConnectPage = lazy(() => import('./pages/GitHubConnectPage.jsx'));
+const SecretRescuePage = lazy(() => import('./pages/SecretRescuePage.jsx'));
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
 const SignupPage = lazy(() => import('./pages/SignupPage.jsx'));
 const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage.jsx'));
 const ComparePage = lazy(() => import('./pages/ComparePage.jsx'));
+const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage.jsx'));
 const ApiDocsPage = lazy(() => import('./pages/ApiDocsPage.jsx'));
 const AccountRecoveryPage = lazy(() => import('./pages/AccountRecoveryPage.jsx'));
 const LegalPage = lazy(() => import('./pages/LegalPage.jsx'));
@@ -158,12 +160,14 @@ function AppRoutes() {
           <Route path="/results/github/:token" element={<GitHubReportPage />} />
           <Route path="/report/github/:token" element={<GitHubReportPage />} />
           <Route path="/github/connect" element={<GitHubConnectPage />} />
+          <Route path="/rescue/:findingId" element={<SecretRescuePage />} />
           <Route path="/results/:token" element={<ResultsPage />} />
           <Route path="/report/:token" element={<ReportPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/compare" element={<ComparePage />} />
+          <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/docs/api" element={<ApiDocsPage />} />
           <Route path="/forgot-password" element={<AccountRecoveryPage mode="forgot" />} />
           <Route path="/reset-password" element={<AccountRecoveryPage mode="reset" />} />

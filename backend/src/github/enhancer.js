@@ -1,3 +1,5 @@
+import { stripSecretsFromText } from './secretScanner.js';
+
 const ROLE_PROJECT_IDEAS = {
   Frontend: [
     { title: 'Design System + Accessible Component Kit', why: 'Demonstrates WCAG 2.2 compliance, Storybook docs, and visual regression testing.' },
@@ -40,7 +42,7 @@ const ROLE_PROJECT_IDEAS = {
  * Strips prompt-injection attempts and control characters from untrusted GitHub strings.
  */
 export function sanitizeUntrustedText(input, maxLen = 400) {
-  return String(input ?? '')
+  return stripSecretsFromText(String(input ?? ''))
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .replace(/<\/?untrusted_github_data>/gi, '')
     .slice(0, maxLen)

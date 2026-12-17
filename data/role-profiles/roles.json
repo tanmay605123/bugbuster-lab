@@ -1,0 +1,146 @@
+{
+  "Frontend": {
+    "role": "Frontend",
+    "summary": "UI engineering, accessibility, state management, responsive design, and deployed web apps.",
+    "expectedLanguages": ["TypeScript", "JavaScript", "HTML", "CSS", "SCSS"],
+    "expectedTopics": ["react", "nextjs", "vue", "svelte", "vite", "tailwind", "accessibility", "frontend", "ui"],
+    "expectedSignals": [
+      { "key": "liveDemo", "label": "Live demo or GitHub Pages URL", "weight": 20 },
+      { "key": "screenshots", "label": "Screenshots or demo GIFs in README", "weight": 18 },
+      { "key": "tests", "label": "Automated UI/unit tests", "weight": 15 },
+      { "key": "ci", "label": "GitHub Actions CI workflow", "weight": 15 },
+      { "key": "readme", "label": "Clear setup & usage docs", "weight": 16 },
+      { "key": "license", "label": "Open-source LICENSE", "weight": 8 },
+      { "key": "topics", "label": "Discoverable repo topics", "weight": 8 }
+    ]
+  },
+  "Backend": {
+    "role": "Backend",
+    "summary": "APIs, databases, authentication, testing, containerization, and reliability engineering.",
+    "expectedLanguages": ["TypeScript", "JavaScript", "Python", "Go", "Java", "Rust", "C#", "PHP", "Ruby"],
+    "expectedTopics": ["api", "rest", "graphql", "postgres", "sqlite", "redis", "docker", "backend", "nodejs", "fastapi", "express", "microservices"],
+    "expectedSignals": [
+      { "key": "tests", "label": "Integration/unit test suite", "weight": 22 },
+      { "key": "ci", "label": "CI workflow running tests", "weight": 18 },
+      { "key": "readme", "label": "API docs & architecture notes", "weight": 18 },
+      { "key": "securityDocs", "label": "SECURITY.md & Dependabot", "weight": 14 },
+      { "key": "license", "label": "LICENSE on core repos", "weight": 10 },
+      { "key": "gitignore", "label": "Clean .gitignore (no .env/build leaks)", "weight": 10 },
+      { "key": "releases", "label": "Version tags or releases", "weight": 8 }
+    ]
+  },
+  "Full-stack": {
+    "role": "Full-stack",
+    "summary": "End-to-end web products combining frontend UX, backend APIs, database schemas, and CI/CD.",
+    "expectedLanguages": ["TypeScript", "JavaScript", "Python", "Go", "HTML", "CSS"],
+    "expectedTopics": ["fullstack", "react", "nodejs", "nextjs", "postgres", "sqlite", "docker", "api", "typescript"],
+    "expectedSignals": [
+      { "key": "liveDemo", "label": "Deployed product link", "weight": 18 },
+      { "key": "screenshots", "label": "Visual walkthrough / screenshots", "weight": 15 },
+      { "key": "tests", "label": "Automated tests", "weight": 17 },
+      { "key": "ci", "label": "CI/CD pipeline", "weight": 16 },
+      { "key": "readme", "label": "Setup + env var docs", "weight": 16 },
+      { "key": "securityDocs", "label": "Security hygiene & no secrets", "weight": 10 },
+      { "key": "license", "label": "Open-source license", "weight": 8 }
+    ]
+  },
+  "AI/ML": {
+    "role": "AI/ML",
+    "summary": "Machine learning pipelines, evaluation notebooks, reproducible environments, and clear model cards.",
+    "expectedLanguages": ["Python", "Jupyter Notebook", "C++", "Rust", "Shell"],
+    "expectedTopics": ["machine-learning", "deep-learning", "pytorch", "tensorflow", "llm", "rag", "nlp", "computer-vision", "ai", "ml"],
+    "expectedSignals": [
+      { "key": "readme", "label": "Dataset/evaluation & reproduction steps", "weight": 24 },
+      { "key": "screenshots", "label": "Metric charts / inference demos", "weight": 16 },
+      { "key": "tests", "label": "Reproducibility & pipeline tests", "weight": 14 },
+      { "key": "ci", "label": "Lint/test CI automation", "weight": 12 },
+      { "key": "gitignore", "label": "Large checkpoints/datasets excluded cleanly", "weight": 16 },
+      { "key": "license", "label": "Model & code licensing", "weight": 10 },
+      { "key": "liveDemo", "label": "Interactive Space/demo link", "weight": 8 }
+    ]
+  },
+  "Data": {
+    "role": "Data",
+    "summary": "SQL modeling, ETL/ELT pipelines, data quality validation, and analytical dashboards.",
+    "expectedLanguages": ["Python", "SQL", "Jupyter Notebook", "R", "Scala"],
+    "expectedTopics": ["data-engineering", "sql", "dbt", "airflow", "spark", "bigquery", "pandas", "etl", "analytics"],
+    "expectedSignals": [
+      { "key": "readme", "label": "Schema diagrams & lineage docs", "weight": 24 },
+      { "key": "tests", "label": "Data quality & transform tests", "weight": 20 },
+      { "key": "ci", "label": "CI checks on SQL/Python", "weight": 16 },
+      { "key": "screenshots", "label": "Dashboard or chart previews", "weight": 16 },
+      { "key": "gitignore", "label": "Credentials & CSV dumps excluded", "weight": 14 },
+      { "key": "license", "label": "LICENSE included", "weight": 10 }
+    ]
+  },
+  "Embedded/Robotics": {
+    "role": "Embedded/Robotics",
+    "summary": "Firmware, C/C++ or MicroPython control loops, ROS nodes, wiring diagrams, and hardware demos.",
+    "expectedLanguages": ["C", "C++", "Python", "Rust", "CMake", "Shell", "Verilog"],
+    "expectedTopics": ["embedded", "robotics", "ros", "ros2", "esp32", "stm32", "arduino", "firmware", "micropython", "rtos"],
+    "expectedSignals": [
+      { "key": "screenshots", "label": "Hardware setup photos / demo videos & wiring diagrams", "weight": 24 },
+      { "key": "readme", "label": "Pinout, BOM & build instructions", "weight": 24 },
+      { "key": "tests", "label": "Simulation or unit tests", "weight": 14 },
+      { "key": "ci", "label": "Cross-compile CI workflow", "weight": 14 },
+      { "key": "releases", "label": "Firmware release binaries/tags", "weight": 14 },
+      { "key": "license", "label": "Hardware/software license", "weight": 10 }
+    ]
+  },
+  "DevOps": {
+    "role": "DevOps",
+    "summary": "Infrastructure as Code, CI/CD automation, containers, observability, and security posture.",
+    "expectedLanguages": ["Go", "Python", "Shell", "HCL", "Dockerfile", "YAML"],
+    "expectedTopics": ["devops", "kubernetes", "docker", "terraform", "github-actions", "ci-cd", "prometheus", "linux", "cloud"],
+    "expectedSignals": [
+      { "key": "ci", "label": "Multiple automated CI/CD workflows", "weight": 24 },
+      { "key": "securityDocs", "label": "SECURITY.md, Dependabot & CodeQL", "weight": 22 },
+      { "key": "readme", "label": "Architecture diagram & runbooks", "weight": 20 },
+      { "key": "tests", "label": "Policy / infra validation tests", "weight": 14 },
+      { "key": "releases", "label": "SemVer tags & changelogs", "weight": 10 },
+      { "key": "license", "label": "Open-source LICENSE", "weight": 10 }
+    ]
+  },
+  "Mobile": {
+    "role": "Mobile",
+    "summary": "Android/iOS apps with clean navigation, offline handling, store releases, and screen recordings.",
+    "expectedLanguages": ["Kotlin", "Swift", "Dart", "TypeScript", "JavaScript", "Java"],
+    "expectedTopics": ["android", "ios", "flutter", "react-native", "kotlin", "swift", "capacitor", "mobile"],
+    "expectedSignals": [
+      { "key": "screenshots", "label": "Device screenshots & screen recordings", "weight": 24 },
+      { "key": "releases", "label": "APK / IPA release artifacts", "weight": 18 },
+      { "key": "tests", "label": "Widget / unit / instrumentation tests", "weight": 16 },
+      { "key": "ci", "label": "Mobile build CI workflow", "weight": 16 },
+      { "key": "readme", "label": "Build & signing setup docs", "weight": 16 },
+      { "key": "license", "label": "Open-source LICENSE", "weight": 10 }
+    ]
+  },
+  "Intern/Student": {
+    "role": "Intern/Student",
+    "summary": "Clean fundamentals, well-explained capstone projects, consistent weekly practice, and tidy docs.",
+    "expectedLanguages": ["Python", "JavaScript", "TypeScript", "Java", "C++", "C"],
+    "expectedTopics": ["project", "web", "api", "cli", "portfolio", "student", "open-source"],
+    "expectedSignals": [
+      { "key": "readme", "label": "Clear READMEs on top 3–6 repos", "weight": 24 },
+      { "key": "screenshots", "label": "Project screenshots or live demos", "weight": 20 },
+      { "key": "license", "label": "MIT / Apache-2.0 licenses", "weight": 14 },
+      { "key": "gitignore", "label": "Clean repos without node_modules/.env", "weight": 16 },
+      { "key": "tests", "label": "At least 1 repo with tests", "weight": 14 },
+      { "key": "ci", "label": "Starter GitHub Actions check", "weight": 12 }
+    ]
+  },
+  "Freelancer": {
+    "role": "Freelancer",
+    "summary": "Client-ready polish, deployed live demos, clear case studies, and trustworthy security habits.",
+    "expectedLanguages": ["TypeScript", "JavaScript", "Python", "PHP", "HTML", "CSS"],
+    "expectedTopics": ["nextjs", "react", "wordpress", "saas", "ecommerce", "stripe", "tailwind", "portfolio"],
+    "expectedSignals": [
+      { "key": "liveDemo", "label": "Live client/product demos", "weight": 24 },
+      { "key": "screenshots", "label": "Before/after visuals & walkthroughs", "weight": 22 },
+      { "key": "readme", "label": "Clear case study & setup docs", "weight": 20 },
+      { "key": "securityDocs", "label": "Zero leaked keys & Dependabot", "weight": 18 },
+      { "key": "license", "label": "Clear licensing", "weight": 8 },
+      { "key": "ci", "label": "Automated build checks", "weight": 8 }
+    ]
+  }
+}

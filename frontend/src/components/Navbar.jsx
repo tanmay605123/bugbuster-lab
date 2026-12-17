@@ -97,6 +97,9 @@ export default function Navbar() {
           <NavLink to="/compare" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             {t('nav_compare')}
           </NavLink>
+          <NavLink to="/leaderboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+            Leaderboard
+          </NavLink>
           <NavLink to="/docs/api" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             {t('nav_api')}
           </NavLink>

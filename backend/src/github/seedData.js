@@ -1,5 +1,6 @@
 import db from '../db.js';
 import { computeGitHubScores } from './scoring.js';
+import { computeRecruiterView } from './recruiterView.js';
 
 export function buildSampleGitHubReport() {
   const checks = [
@@ -91,13 +92,15 @@ export function buildSampleGitHubReport() {
     return { date: d, count, level: count === 0 ? 0 : count <= 1 ? 1 : count <= 3 ? 2 : 3 };
   });
 
-  return {
+  const samplePayload = {
     mode: 'github',
     isSample: true,
     shareToken: 'sample-github-octocat',
     username: 'octocat-demo',
     scanLevel: 'quick',
     targetRole: 'Full-stack',
+    targetRoles: ['Full-stack', 'Backend'],
+    seniority: 'Junior',
     testedAt: new Date().toISOString(),
     tokenActive: false,
     profile: {
@@ -232,6 +235,32 @@ export function buildSampleGitHubReport() {
     ],
     depVulnerabilities: [],
     leakedSecretsSummary: [],
+    secretFindings: [
+      {
+        id: 'sec-openai-sample-1',
+        repo: 'realtime-analytics-api',
+        filePath: 'src/config/llm.py',
+        provider: 'OpenAI',
+        type: 'Possible OpenAI API Key',
+        severity: 'Critical',
+        confidence: 'High',
+        ruleName: 'openai-project-secret-pattern',
+        maskedPreview: 'sk-ab****9xz1',
+        lineNumber: 14,
+        daysPublic: 42,
+        commitCount: 3,
+        repoStars: 19,
+        status: 'open',
+        steps: [
+          { stepNumber: 1, title: 'Rotate or revoke the key now', done: false },
+          { stepNumber: 2, title: 'Check usage logs', done: false },
+          { stepNumber: 3, title: 'Remove the secret from the code', done: false },
+          { stepNumber: 4, title: 'Clean the git history', done: false },
+          { stepNumber: 5, title: 'Prevent it from happening again', done: false },
+          { stepNumber: 6, title: 'Verify with a fresh scan', done: false },
+        ],
+      },
+    ],
     deepMetrics: null,
     stats: {
       totalRepos: 14,
@@ -243,6 +272,8 @@ export function buildSampleGitHubReport() {
     },
     checks,
   };
+  samplePayload.recruiterView = computeRecruiterView(samplePayload, samplePayload.targetRoles, samplePayload.seniority);
+  return samplePayload;
 }
 
 export function ensureSeedData() {

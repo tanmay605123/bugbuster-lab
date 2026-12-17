@@ -80,10 +80,10 @@ export function scoreToGrade(score) {
 }
 
 export function scoreToDeveloperLevel(score) {
-  if (score >= 85) return 'Open-Source Ready';
+  if (score >= 85) return 'Standout';
   if (score >= 68) return 'Professional';
   if (score >= 48) return 'Growing';
-  return 'Beginner';
+  return 'Getting started';
 }
 
 const SEVERITY_BASE_POINTS = {

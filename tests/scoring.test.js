@@ -52,7 +52,8 @@ test('computeGitHubScores calculates weighted sub-scores, grade, developer level
   assert.equal(typeof scored.developerLevel, 'string');
   assert.equal(scored.topQuickWins.length, 3);
   assert.equal(scoreToGrade(96), 'A+');
-  assert.equal(scoreToDeveloperLevel(88), 'Open-Source Ready');
+  assert.equal(scoreToDeveloperLevel(88), 'Standout');
+  assert.equal(scoreToDeveloperLevel(35), 'Getting started');
 });
 
 test('secretScanner masks discovered secrets and never exposes full token', () => {

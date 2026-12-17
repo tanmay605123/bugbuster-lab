@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArcElement,
   Chart as ChartJS,
@@ -16,6 +16,10 @@ import Tabs from '../components/Tabs.jsx';
 import PageHead from '../components/PageHead.jsx';
 import GitHubEnhancerPanel from '../components/GitHubEnhancerPanel.jsx';
 import GitHubDeepFixPanel from '../components/GitHubDeepFixPanel.jsx';
+import RoadmapTab from '../components/RoadmapTab.jsx';
+import PortfolioModal from '../components/PortfolioModal.jsx';
+import RecruitersEyeTab from '../components/recruiter/RecruitersEyeTab.jsx';
+import SecurityTab from '../components/security/SecurityTab.jsx';
 import { apiRequest } from '../utils/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { copyTextNative, hapticTap, shareContentNative } from '../utils/native.js';
@@ -30,10 +34,11 @@ ChartJS.register(RadialLinearScale, PointElement, LineElement, Filler, ArcElemen
 
 const REPORT_TABS = [
   { id: 'overview', label: 'Overview' },
-  { id: 'issues', label: 'Issues & Fixes' },
+  { id: 'recruiter', label: "Recruiter's Eye" },
   { id: 'repos', label: 'Repositories' },
-  { id: 'enhancer', label: 'AI Enhancer' },
-  { id: 'deep-fix', label: 'One-Click PR Fixes' },
+  { id: 'security', label: 'Security' },
+  { id: 'roadmap', label: 'Roadmap' },
+  { id: 'fixes', label: 'Fixes' },
 ];
 
 const SEVERITY_ORDER = { Critical: 0, High: 1, Medium: 2, Low: 3 };
@@ -86,7 +91,7 @@ function GitHubCheckCard({ check, username, onGoToTab }) {
               type="button"
               className="btn btn-primary"
               style={{ minHeight: 40, padding: '6px 14px', fontSize: '0.85rem' }}
-              onClick={() => onGoToTab('deep-fix')}
+              onClick={() => onGoToTab('fixes')}
             >
               Fix now
             </button>
@@ -146,6 +151,7 @@ function GitHubCheckCard({ check, username, onGoToTab }) {
 
 export default function GitHubReportPage() {
   const { token = '' } = useParams();
+  const navigate = useNavigate();
   const location = useLocation();
   const { user, isOnline } = useAuth();
 
@@ -170,6 +176,15 @@ export default function GitHubReportPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [repoSort, setRepoSort] = useState({ key: 'score', dir: 'desc' });
   const [whiteLabelBrand, setWhiteLabelBrand] = useState('');
+  const [portfolioRepo, setPortfolioRepo] = useState(null);
+  const [badgeOptIn, setBadgeOptIn] = useState(false);
+
+  useEffect(() => {
+    if (!report?.username || report.isSample) return;
+    apiRequest(`/api/badge/github/${encodeURIComponent(report.username)}/status`)
+      .then((d) => setBadgeOptIn(Boolean(d.optIn)))
+      .catch(() => {});
+  }, [report?.username, report?.isSample]);
 
   useEffect(() => {
     if (report) {
@@ -247,6 +262,23 @@ export default function GitHubReportPage() {
     });
   }, [report, repoSort]);
 
+  const handleRoleUpdate = (nextRoles, nextSeniority) => {
+    const cleanRoles = Array.isArray(nextRoles) && nextRoles.length ? nextRoles.slice(0, 2) : ['Full-stack'];
+    const cleanSen = nextSeniority || report?.seniority || 'Junior';
+    setReport((prev) => ({
+      ...prev,
+      targetRoles: cleanRoles,
+      targetRole: cleanRoles[0],
+      seniority: cleanSen,
+    }));
+    if (report?.shareToken && !report.isSample) {
+      apiRequest(`/api/github/reports/${encodeURIComponent(report.shareToken)}/role`, {
+        method: 'PATCH',
+        body: { targetRoles: cleanRoles, seniority: cleanSen },
+      }).catch(() => {});
+    }
+  };
+
   const handleToggleVisibility = async () => {
     if (!report?.shareToken) return;
     try {
@@ -305,8 +337,23 @@ export default function GitHubReportPage() {
   }
 
   const sub = report.subScores || {};
-  const badgeUrl = `${window.location.origin}/api/badge/github/${encodeURIComponent(report.username)}.svg`;
+  const badgeUrl = `${window.location.origin}/badge/github/${encodeURIComponent(report.username)}.svg`;
   const badgeMarkdown = `[![GitHub Score](${badgeUrl})](${window.location.origin}/report/github/${report.shareToken})`;
+  const shareCardUrl = `${window.location.origin}/api/badge/github/${encodeURIComponent(report.username)}/card.svg`;
+
+  const toggleBadgeOptIn = async () => {
+    const next = !badgeOptIn;
+    try {
+      const res = await apiRequest(`/api/badge/github/${encodeURIComponent(report.username)}/opt-in`, {
+        method: 'POST',
+        body: { optIn: next },
+      });
+      setBadgeOptIn(Boolean(res.optIn));
+      setStatusMsg(`Embeddable badge ${res.optIn ? 'enabled' : 'disabled'} for @${report.username}.`);
+    } catch (err) {
+      setStatusMsg(err.message || 'Sign in as this GitHub owner to toggle badge opt-in.');
+    }
+  };
 
   const radarData = {
     labels: ['Profile', 'Repositories', 'Documentation', 'Security', 'Activity', 'Brand'],
@@ -359,6 +406,7 @@ export default function GitHubReportPage() {
         title={`@${report.username} (${report.overallScore}/100) — GitHub Doctor`}
         description={`GitHub Doctor report for @${report.username}: Grade ${report.grade}, ${report.developerLevel}.`}
         path={`/report/github/${report.shareToken}`}
+        image={shareCardUrl}
         noindex
       />
 
@@ -481,6 +529,43 @@ export default function GitHubReportPage() {
 
       {activeTab === 'overview' && (
         <div style={{ display: 'grid', gap: 20 }}>
+          {(report.secretFindings || []).some(
+            (f) => f.status !== 'resolved' && f.status !== 'false_positive' && (f.severity === 'Critical' || f.severity === 'High')
+          ) && (
+            <section
+              className="card"
+              role="alert"
+              style={{
+                padding: 18,
+                borderColor: 'rgba(185, 28, 28, 0.35)',
+                background: 'var(--status-fail-bg)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 800, color: 'var(--status-fail)' }}>
+                  We found{' '}
+                  {
+                    (report.secretFindings || []).filter(
+                      (f) => f.status !== 'resolved' && f.status !== 'false_positive' && (f.severity === 'Critical' || f.severity === 'High')
+                    ).length
+                  }{' '}
+                  possible exposed credential(s). Fix these first.
+                </div>
+                <div style={{ fontSize: '0.86rem', color: 'var(--text-primary)' }}>
+                  Open the Security Rescue workflow to rotate affected keys safely.
+                </div>
+              </div>
+              <button type="button" className="btn btn-primary" style={{ minHeight: 44 }} onClick={() => setActiveTab('security')}>
+                Start rescue
+              </button>
+            </section>
+          )}
+
           {/* Sub-scores + Radar Chart */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 18 }}>
             <div className="card" style={{ padding: 20 }}>
@@ -606,12 +691,23 @@ export default function GitHubReportPage() {
             <section className="card" style={{ padding: 20 }}>
               <h2 style={{ margin: '0 0 10px', fontSize: '1.12rem' }}>Embeddable README Score Badge</h2>
               <p style={{ fontSize: '0.86rem', color: 'var(--text-slate)', marginTop: 0 }}>
-                Paste this badge into your Profile README to showcase your live GitHub Doctor score:
+                Opt in to publish your live 24-hour cached SVG score badge (<code>/badge/github/{report.username}.svg</code>):
               </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                {!report.isSample && (
+                  <button type="button" className={badgeOptIn ? 'btn btn-primary' : 'btn btn-secondary'} style={{ minHeight: 44 }} onClick={toggleBadgeOptIn}>
+                    {badgeOptIn ? 'Public Badge Enabled ✓' : 'Enable Public Badge'}
+                  </button>
+                )}
+                <Link to="/leaderboard" className="btn btn-secondary" style={{ minHeight: 44 }}>
+                  Opt-in Leaderboards →
+                </Link>
+              </div>
               <pre className="code-block" style={{ marginBottom: 10 }}>{badgeMarkdown}</pre>
               <button
                 type="button"
                 className="btn btn-secondary"
+                style={{ minHeight: 44 }}
                 onClick={async () => {
                   await copyTextNative(badgeMarkdown);
                   setStatusMsg('README badge markdown copied.');
@@ -632,13 +728,11 @@ export default function GitHubReportPage() {
               )}
             </section>
           </div>
-        </div>
-      )}
 
-      {activeTab === 'issues' && (
-        <div>
-          <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+          {/* Full Audit Checklist in Overview */}
+          <section className="card" style={{ padding: 20 }}>
+            <h2 style={{ margin: '0 0 12px', fontSize: '1.15rem' }}>All Audit Findings</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 14 }}>
               <input
                 type="search"
                 className="input-field"
@@ -687,25 +781,35 @@ export default function GitHubReportPage() {
                 ))}
               </select>
             </div>
-          </div>
 
-          <div className="issues-list">
-            {filteredChecks.length === 0 ? (
-              <div className="card" style={{ padding: 24, color: 'var(--text-slate)' }}>
-                No findings match your active filters.
-              </div>
-            ) : (
-              filteredChecks.map((check) => (
-                <GitHubCheckCard
-                  key={`${check.id}-${check.repo || 'all'}`}
-                  check={check}
-                  username={report.username}
-                  onGoToTab={setActiveTab}
-                />
-              ))
-            )}
-          </div>
+            <div className="issues-list">
+              {filteredChecks.length === 0 ? (
+                <div style={{ padding: 18, color: 'var(--text-slate)' }}>
+                  No findings match your active filters.
+                </div>
+              ) : (
+                filteredChecks.map((check) => (
+                  <GitHubCheckCard
+                    key={`${check.id}-${check.repo || 'all'}`}
+                    check={check}
+                    username={report.username}
+                    onGoToTab={setActiveTab}
+                  />
+                ))
+              )}
+            </div>
+          </section>
         </div>
+      )}
+
+      {activeTab === 'recruiter' && (
+        <RecruitersEyeTab
+          report={report}
+          onRoleUpdate={handleRoleUpdate}
+          onRescan={() => navigate(`/scan/github/${encodeURIComponent(report.username)}`)}
+          onOpenFixes={() => setActiveTab('fixes')}
+          onOpenSecurity={() => setActiveTab('security')}
+        />
       )}
 
       {activeTab === 'repos' && (
@@ -740,6 +844,7 @@ export default function GitHubReportPage() {
                   </button>
                 </th>
                 <th style={{ padding: '10px 8px' }}>Flags</th>
+                <th style={{ padding: '10px 8px' }}>Portfolio</th>
               </tr>
             </thead>
             <tbody>
@@ -763,6 +868,16 @@ export default function GitHubReportPage() {
                   <td style={{ padding: '10px 8px', fontSize: '0.82rem', color: 'var(--text-slate)' }}>
                     {repo.issuesSummary?.length ? repo.issuesSummary.join(' · ') : 'Healthy'}
                   </td>
+                  <td style={{ padding: '10px 8px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ minHeight: 40, padding: '6px 10px', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
+                      onClick={() => setPortfolioRepo(repo)}
+                    >
+                      Turn into portfolio piece
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -770,9 +885,29 @@ export default function GitHubReportPage() {
         </section>
       )}
 
-      {activeTab === 'enhancer' && <GitHubEnhancerPanel report={report} />}
+      {activeTab === 'security' && (
+        <SecurityTab
+          report={report}
+          CheckCardComponent={GitHubCheckCard}
+          onGoToTab={setActiveTab}
+        />
+      )}
 
-      {activeTab === 'deep-fix' && <GitHubDeepFixPanel report={report} />}
+      {activeTab === 'roadmap' && <RoadmapTab report={report} onRoleUpdate={handleRoleUpdate} />}
+
+      {activeTab === 'fixes' && <GitHubDeepFixPanel report={report} onRoleUpdate={handleRoleUpdate} />}
+
+      {portfolioRepo && (
+        <PortfolioModal
+          repo={portfolioRepo}
+          username={report.username}
+          onClose={() => setPortfolioRepo(null)}
+          onAddToReadmeViaPr={() => {
+            setPortfolioRepo(null);
+            setActiveTab('fixes');
+          }}
+        />
+      )}
     </div>
   );
 }

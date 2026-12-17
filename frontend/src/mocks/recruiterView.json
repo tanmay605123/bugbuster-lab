@@ -1,0 +1,194 @@
+{
+  "role": "Backend",
+  "roles": ["Backend", "Full-stack"],
+  "seniority": "Junior",
+  "hireability": 74,
+  "level": "Professional",
+  "subScores": {
+    "profileClarity": 82,
+    "projectQuality": 76,
+    "skillEvidence": 74,
+    "consistency": 68,
+    "collaboration": 64,
+    "polish": 79
+  },
+  "verdict": "Your backend repositories show solid real-world fundamentals in Python and TypeScript APIs with clean code hygiene. Adding live deployment links, expanding test coverage on your top pinned services, and tightening your bio keywords will make your profile stand out immediately in a 30-second technical screen.",
+  "strengths": [
+    {
+      "id": "str-stack",
+      "title": "Clear backend stack evidence",
+      "explanation": "Top repositories actively use TypeScript, FastAPI, SQLite caching, and GitHub Actions CI workflows.",
+      "evidence": "2 core repos demonstrate API + CI workflows",
+      "hotspotId": 3
+    },
+    {
+      "id": "str-activity",
+      "title": "Consistent recent momentum",
+      "explanation": "Recent commits across the last 90 days signal steady hands-on coding habits.",
+      "evidence": "44 contributions across 22 active days (5-day streak)",
+      "hotspotId": 5
+    },
+    {
+      "id": "str-hygiene",
+      "title": "Clean repository structure",
+      "explanation": ".gitignore files are configured properly and zero build artifacts bloat your main branches.",
+      "evidence": "100% of audited repos exclude node_modules and dist",
+      "hotspotId": 1
+    }
+  ],
+  "concerns": [
+    {
+      "id": "con-readme",
+      "title": "Profile README is missing",
+      "explanation": "Recruiters scanning your landing screen miss a fast architectural intro and clickable project showcase.",
+      "evidence": "No octocat-demo/octocat-demo README repository found",
+      "fixAction": "profile_readme",
+      "hotspotId": 4
+    },
+    {
+      "id": "con-tests",
+      "title": "Test coverage missing on API repo",
+      "explanation": "Hiring managers evaluating Backend candidates look for automated API tests alongside endpoints.",
+      "evidence": "realtime-analytics-api has no test directory or CI workflow",
+      "fixAction": "ci_workflow",
+      "hotspotId": 3
+    },
+    {
+      "id": "con-license",
+      "title": "Missing license & demo screenshots",
+      "explanation": "Repositories without a license or visual preview look unfinished during a quick portfolio review.",
+      "evidence": "realtime-analytics-api is missing LICENSE and screenshots",
+      "fixAction": "license",
+      "hotspotId": 3
+    }
+  ],
+  "quickWins": [
+    {
+      "id": "qw-profile-readme",
+      "title": "Add a tailored Profile README showcase",
+      "timeMinutes": 5,
+      "pointsGain": 7,
+      "canFixViaPr": true,
+      "fixAction": "profile_readme",
+      "hotspotId": 4
+    },
+    {
+      "id": "qw-ci",
+      "title": "Add GitHub Actions CI + test run to realtime-analytics-api",
+      "timeMinutes": 8,
+      "pointsGain": 6,
+      "canFixViaPr": true,
+      "fixAction": "ci_workflow",
+      "hotspotId": 3
+    },
+    {
+      "id": "qw-license",
+      "title": "Add an MIT LICENSE file to top backend repo",
+      "timeMinutes": 2,
+      "pointsGain": 4,
+      "canFixViaPr": true,
+      "fixAction": "license",
+      "hotspotId": 3
+    },
+    {
+      "id": "qw-bio",
+      "title": "Add target backend keywords & portfolio link to bio",
+      "timeMinutes": 3,
+      "pointsGain": 4,
+      "canFixViaPr": false,
+      "fixAction": "manual_bio",
+      "hotspotId": 2
+    },
+    {
+      "id": "qw-pin",
+      "title": "Pin 6 strong repositories with concise 1-line summaries",
+      "timeMinutes": 5,
+      "pointsGain": 5,
+      "canFixViaPr": false,
+      "fixAction": "manual_pins",
+      "hotspotId": 3
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-photo",
+      "signal": "Custom profile photo & display name",
+      "status": "PASS",
+      "valueFound": "Avatar + name set",
+      "pointsEarned": 10,
+      "maxPoints": 10,
+      "category": "Profile clarity",
+      "hotspotId": 1
+    },
+    {
+      "id": "ev-bio",
+      "signal": "Role-aligned bio (10–160 chars)",
+      "status": "PASS",
+      "valueFound": "71 chars",
+      "pointsEarned": 10,
+      "maxPoints": 10,
+      "category": "Profile clarity",
+      "hotspotId": 2
+    },
+    {
+      "id": "ev-profile-readme",
+      "signal": "Profile README overview",
+      "status": "ERROR",
+      "valueFound": "Missing",
+      "pointsEarned": 0,
+      "maxPoints": 14,
+      "category": "Profile clarity",
+      "hotspotId": 4
+    },
+    {
+      "id": "ev-pinned",
+      "signal": "Pinned / top repos have descriptions",
+      "status": "PASS",
+      "valueFound": "2 of 2 described (recommend 6 pinned)",
+      "pointsEarned": 11,
+      "maxPoints": 14,
+      "category": "Project quality",
+      "hotspotId": 3
+    },
+    {
+      "id": "ev-readme-quality",
+      "signal": "Average top-repo README score",
+      "status": "WARNING",
+      "valueFound": "53/100 avg",
+      "pointsEarned": 7,
+      "maxPoints": 14,
+      "category": "Project quality",
+      "hotspotId": 3
+    },
+    {
+      "id": "ev-tests",
+      "signal": "Automated tests present",
+      "status": "WARNING",
+      "valueFound": "1 of 2 repos",
+      "pointsEarned": 6,
+      "maxPoints": 12,
+      "category": "Skill evidence",
+      "hotspotId": 3
+    },
+    {
+      "id": "ev-ci",
+      "signal": "GitHub Actions CI present",
+      "status": "WARNING",
+      "valueFound": "1 of 2 repos",
+      "pointsEarned": 6,
+      "maxPoints": 12,
+      "category": "Skill evidence",
+      "hotspotId": 3
+    },
+    {
+      "id": "ev-activity",
+      "signal": "Commits in last 90 days",
+      "status": "PASS",
+      "valueFound": "44 commits · 5d streak",
+      "pointsEarned": 14,
+      "maxPoints": 14,
+      "category": "Consistency",
+      "hotspotId": 5
+    }
+  ]
+}

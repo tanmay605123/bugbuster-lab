@@ -12,6 +12,7 @@ import sitesRoutes from './routes/sites.js';
 import geminiRoutes from './routes/gemini.js';
 import githubRoutes from './routes/github.js';
 import badgeRoutes from './routes/badges.js';
+import leaderboardsRoutes from './routes/leaderboards.js';
 import { ensureSeedData } from './github/seedData.js';
 import { isSupabaseConfigured } from './supabase.js';
 import { isSupabaseReady } from './store/index.js';
@@ -145,6 +146,8 @@ app.use('/api/github/scan', scanLimiter);
 app.use('/api/github/compare', scanLimiter);
 app.use('/api/github', githubRoutes);
 app.use('/api/badge', badgeRoutes);
+app.use('/badge', badgeRoutes);
+app.use('/api/leaderboards', leaderboardsRoutes);
 
 app.use('/api/v1', scanLimiter);
 app.use('/api/scan/bulk', scanLimiter);

@@ -11,16 +11,20 @@ import { buildSampleGitHubReport } from '../github/seedData.js';
 import { generateGitHubEnhancement } from '../github/enhancer.js';
 import { applyGitHubFixesViaPRs, buildFixPreviewList } from '../github/prFixer.js';
 import { decryptSecret } from '../utils/tokenCrypto.js';
+import { normalizeSeniority, normalizeTargetRoles } from '../github/roles.js';
+import { computeRecruiterView } from '../github/recruiterView.js';
+import { redactSecretFindingsForPublicScan } from '../github/secretScanner.js';
+import { computeGapAnalysisAndRoadmap } from '../github/gapAnalysis.js';
+import { convertRepoToPortfolioPiece } from '../github/portfolioConverter.js';
 
 const router = express.Router();
 
 const githubScanSchema = z.object({
   username: z.string().trim().min(1).max(120),
   scanLevel: z.enum(['quick', 'deep']).optional().default('quick'),
-  targetRole: z
-    .enum(['Frontend', 'Backend', 'Full-stack', 'AI-ML', 'Embedded-Robotics', 'Student', 'Freelancer'])
-    .optional()
-    .default('Full-stack'),
+  targetRole: z.string().trim().max(40).optional().default('Full-stack'),
+  targetRoles: z.array(z.string().trim().max(40)).max(2).optional(),
+  seniority: z.enum(['Student', 'Junior', 'Mid']).optional().default('Junior'),
 });
 
 const githubCompareSchema = z.object({
@@ -116,13 +120,20 @@ router.post('/scan', optionalAuth, async (req, res) => {
     });
   }
 
+  const targetRoles = normalizeTargetRoles(parsed.data.targetRoles, parsed.data.targetRole);
+  const seniority = normalizeSeniority(parsed.data.seniority);
+
   let report;
   try {
     report = await runGitHubScan(usernameCheck.username, {
       scanLevel: requestedDeep ? 'deep' : 'quick',
       tokenOverride: oauth?.token || '',
-      targetRole: parsed.data.targetRole,
+      targetRole: targetRoles[0],
     });
+    report.targetRoles = targetRoles;
+    report.targetRole = targetRoles[0];
+    report.seniority = seniority;
+    report.recruiterView = computeRecruiterView(report, targetRoles, seniority);
   } catch (err) {
     if (err instanceof GitHubApiError) {
       return res.status(err.status).json({
@@ -172,8 +183,8 @@ router.post('/scan', optionalAuth, async (req, res) => {
   try {
     const ins = db
       .prepare(
-        `INSERT INTO github_reports (user_id, share_token, username, scan_level, is_public, overall_score, grade, developer_level, sub_scores, report_json, is_sample)
-         VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 0)`
+        `INSERT INTO github_reports (user_id, share_token, username, scan_level, is_public, overall_score, grade, developer_level, sub_scores, target_roles, seniority, recruiter_view_json, report_json, is_sample)
+         VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
       )
       .run(
         numericUserId,
@@ -184,9 +195,45 @@ router.post('/scan', optionalAuth, async (req, res) => {
         report.grade,
         report.developerLevel,
         JSON.stringify(report.subScores),
+        JSON.stringify(report.targetRoles || ['Full-stack']),
+        report.seniority || 'Junior',
+        JSON.stringify(report.recruiterView || {}),
         JSON.stringify(report)
       );
     report.reportId = ins.lastInsertRowid;
+
+    // Persist masked secret findings (NEVER full values) for rescue stepper progress tracking
+    for (const sf of report.secretFindings || []) {
+      db.prepare(
+        `INSERT INTO secret_findings (
+          id, report_token, username, repo, file_path, provider, secret_type, severity,
+          confidence, rule_name, masked_preview, line_number, days_public, commit_count, repo_stars, status, steps_done
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)
+        ON CONFLICT(id) DO UPDATE SET
+          report_token = excluded.report_token,
+          days_public = excluded.days_public,
+          commit_count = excluded.commit_count,
+          repo_stars = excluded.repo_stars,
+          updated_at = datetime('now')`
+      ).run(
+        sf.id,
+        shareToken,
+        report.username,
+        sf.repo || 'repository',
+        sf.filePath || 'unknown',
+        sf.provider || 'Generic',
+        sf.type || 'Secret',
+        sf.severity || 'High',
+        sf.confidence || 'High',
+        sf.ruleName || 'pattern-match',
+        sf.maskedPreview || '****',
+        sf.lineNumber || 1,
+        sf.daysPublic || 1,
+        sf.commitCount || 1,
+        sf.repoStars || 0,
+        JSON.stringify(sf.steps || [])
+      );
+    }
 
     if (numericUserId) {
       const existingProfile = db
@@ -206,6 +253,20 @@ router.post('/scan', optionalAuth, async (req, res) => {
     }
   } catch (dbErr) {
     console.error('GitHub report save warning:', dbErr?.message);
+  }
+
+  const isGitHubAccountOwner = Boolean(
+    oauth?.login && oauth.login.toLowerCase() === String(report.username || '').toLowerCase()
+  );
+  report.isAccountOwner = isGitHubAccountOwner;
+  report.secretFindings = redactSecretFindingsForPublicScan(report.secretFindings || [], isGitHubAccountOwner);
+  if (!isGitHubAccountOwner) {
+    report.leakedSecretsSummary = (report.leakedSecretsSummary || []).map((s) => ({
+      id: s.id,
+      repo: s.repo,
+      severity: s.severity,
+      redactedPublicNotice: true,
+    }));
   }
 
   const quota = await consumeCheckQuota(req);
@@ -286,13 +347,234 @@ router.get('/reports/:idOrToken', optionalAuth, (req, res) => {
   }
 
   const parsed = JSON.parse(row.report_json);
+  const targetRoles = normalizeTargetRoles(
+    (() => {
+      try {
+        return JSON.parse(row.target_roles || '[]');
+      } catch {
+        return [];
+      }
+    })(),
+    parsed.targetRole
+  );
+  const oauth = getUserGitHubOAuthToken(req.user?.id);
+  const isGitHubAccountOwner = Boolean(
+    row.is_sample ||
+      isOwner ||
+      (oauth?.login && oauth.login.toLowerCase() === String(row.username || '').toLowerCase())
+  );
+
+  // Merge latest persisted rescue state onto masked secretFindings
+  let mergedSecrets = Array.isArray(parsed.secretFindings) ? parsed.secretFindings : [];
+  if (mergedSecrets.length) {
+    try {
+      const dbFindings = db
+        .prepare('SELECT id, status, false_positive_reason, steps_done FROM secret_findings WHERE report_token = ?')
+        .all(row.share_token);
+      const mapById = new Map(dbFindings.map((d) => [d.id, d]));
+      mergedSecrets = mergedSecrets.map((sf) => {
+        const stored = mapById.get(sf.id);
+        if (!stored) return sf;
+        let parsedSteps = sf.steps;
+        try {
+          const s = JSON.parse(stored.steps_done || '[]');
+          if (Array.isArray(s) && s.length) parsedSteps = s;
+        } catch {
+          // keep default
+        }
+        return {
+          ...sf,
+          status: stored.status || sf.status,
+          falsePositiveReason: stored.false_positive_reason || '',
+          steps: parsedSteps,
+        };
+      });
+    } catch {
+      // Ignore DB lookup issue
+    }
+  }
+
+  const secretFindings = redactSecretFindingsForPublicScan(mergedSecrets, isGitHubAccountOwner);
+
+  const seniority = normalizeSeniority(row.seniority || parsed.seniority);
   return res.json({
     ...parsed,
+    targetRoles,
+    targetRole: targetRoles[0],
+    seniority,
+    secretFindings,
+    leakedSecretsSummary: isGitHubAccountOwner
+      ? parsed.leakedSecretsSummary || []
+      : (parsed.leakedSecretsSummary || []).map((s) => ({
+          id: s.id,
+          repo: s.repo,
+          severity: s.severity,
+          redactedPublicNotice: true,
+        })),
+    recruiterView: parsed.recruiterView || computeRecruiterView(parsed, targetRoles, seniority),
     reportId: row.id,
     shareToken: row.share_token,
     isPublic: Boolean(row.is_public),
     isOwner: Boolean(isOwner),
+    isAccountOwner: isGitHubAccountOwner,
   });
+});
+
+/**
+ * GET /api/github/secrets/:findingId
+ * Fetches a single masked secret finding for the Secret Rescue Plan full-screen flow.
+ */
+router.get('/secrets/:findingId', optionalAuth, (req, res) => {
+  const row = db.prepare('SELECT * FROM secret_findings WHERE id = ?').get(req.params.findingId);
+  if (!row) {
+    return res.status(404).json({ error: 'Secret finding not found.' });
+  }
+  const oauth = getUserGitHubOAuthToken(req.user?.id);
+  const reportRow = db
+    .prepare('SELECT user_id, is_sample, username FROM github_reports WHERE share_token = ?')
+    .get(row.report_token);
+  const isOwner = Boolean(
+    reportRow?.is_sample ||
+      (reportRow?.user_id && req.user?.id && Number(reportRow.user_id) === Number(req.user.id)) ||
+      (oauth?.login && oauth.login.toLowerCase() === String(row.username || '').toLowerCase())
+  );
+
+  const finding = {
+    id: row.id,
+    reportToken: row.report_token,
+    username: row.username,
+    repo: row.repo,
+    filePath: row.file_path,
+    provider: row.provider,
+    type: row.secret_type,
+    severity: row.severity,
+    confidence: row.confidence,
+    ruleName: row.rule_name,
+    maskedPreview: row.masked_preview,
+    lineNumber: row.line_number,
+    daysPublic: row.days_public,
+    commitCount: row.commit_count,
+    repoStars: row.repo_stars,
+    status: row.status,
+    falsePositiveReason: row.false_positive_reason || '',
+    steps: JSON.parse(row.steps_done || '[]'),
+  };
+
+  if (!isOwner) {
+    return res.json({
+      finding: redactSecretFindingsForPublicScan([finding], false)[0],
+      queue: [],
+      isAccountOwner: false,
+    });
+  }
+
+  const siblings = db
+    .prepare('SELECT id, repo, provider, secret_type, severity, status, steps_done FROM secret_findings WHERE report_token = ?')
+    .all(row.report_token)
+    .map((s) => ({
+      id: s.id,
+      repo: s.repo,
+      provider: s.provider,
+      type: s.secret_type,
+      severity: s.severity,
+      status: s.status,
+      steps: JSON.parse(s.steps_done || '[]'),
+    }));
+
+  return res.json({
+    finding,
+    queue: siblings,
+    isAccountOwner: true,
+  });
+});
+
+/**
+ * PATCH /api/github/secrets/:findingId
+ * Persists rescue step progress, resolved status, or false positive dismissal.
+ */
+router.patch('/secrets/:findingId', optionalAuth, (req, res) => {
+  const row = db.prepare('SELECT * FROM secret_findings WHERE id = ?').get(req.params.findingId);
+  if (!row) {
+    return res.status(404).json({ error: 'Secret finding not found.' });
+  }
+  const oauth = getUserGitHubOAuthToken(req.user?.id);
+  const reportRow = db
+    .prepare('SELECT user_id, is_sample FROM github_reports WHERE share_token = ?')
+    .get(row.report_token);
+  const isOwner = Boolean(
+    reportRow?.is_sample ||
+      (reportRow?.user_id && req.user?.id && Number(reportRow.user_id) === Number(req.user.id)) ||
+      (oauth?.login && oauth.login.toLowerCase() === String(row.username || '').toLowerCase())
+  );
+  if (!isOwner) {
+    return res.status(403).json({ error: 'Sign in as the repository owner to update rescue progress.' });
+  }
+
+  const nextStatus = ['open', 'resolved', 'false_positive'].includes(req.body?.status)
+    ? req.body.status
+    : row.status;
+  const falsePositiveReason =
+    typeof req.body?.falsePositiveReason === 'string'
+      ? req.body.falsePositiveReason.slice(0, 240)
+      : row.false_positive_reason;
+  const nextSteps = Array.isArray(req.body?.steps)
+    ? JSON.stringify(
+        req.body.steps.slice(0, 6).map((s, idx) => ({
+          stepNumber: Number(s?.stepNumber || idx + 1),
+          title: String(s?.title || ''),
+          done: Boolean(s?.done),
+        }))
+      )
+    : row.steps_done;
+
+  db.prepare(
+    `UPDATE secret_findings SET status = ?, false_positive_reason = ?, steps_done = ?, updated_at = datetime('now') WHERE id = ?`
+  ).run(nextStatus, falsePositiveReason || null, nextSteps, row.id);
+
+  return res.json({
+    id: row.id,
+    status: nextStatus,
+    falsePositiveReason: falsePositiveReason || '',
+    steps: JSON.parse(nextSteps || '[]'),
+  });
+});
+
+/**
+ * PATCH /api/github/reports/:token/role
+ * Updates the target roles (max 2) and seniority on an existing report without re-fetching GitHub.
+ */
+router.patch('/reports/:token/role', optionalAuth, (req, res) => {
+  const row = db
+    .prepare('SELECT id, user_id, report_json FROM github_reports WHERE share_token = ?')
+    .get(req.params.token);
+  if (!row) {
+    return res.status(404).json({ error: 'Report not found.' });
+  }
+  const targetRoles = normalizeTargetRoles(req.body?.targetRoles, req.body?.targetRole);
+  const seniority = normalizeSeniority(req.body?.seniority);
+  let recruiterView = null;
+  try {
+    const parsed = JSON.parse(row.report_json);
+    parsed.targetRoles = targetRoles;
+    parsed.targetRole = targetRoles[0];
+    parsed.seniority = seniority;
+    recruiterView = computeRecruiterView(parsed, targetRoles, seniority);
+    parsed.recruiterView = recruiterView;
+    db.prepare('UPDATE github_reports SET target_roles = ?, seniority = ?, recruiter_view_json = ?, report_json = ? WHERE id = ?').run(
+      JSON.stringify(targetRoles),
+      seniority,
+      JSON.stringify(recruiterView),
+      JSON.stringify(parsed),
+      row.id
+    );
+  } catch {
+    db.prepare('UPDATE github_reports SET target_roles = ?, seniority = ? WHERE id = ?').run(
+      JSON.stringify(targetRoles),
+      seniority,
+      row.id
+    );
+  }
+  return res.json({ shareToken: req.params.token, targetRoles, targetRole: targetRoles[0], seniority, recruiterView });
 });
 
 /**
@@ -413,6 +695,23 @@ router.post('/enhance', optionalAuth, async (req, res) => {
   }
 });
 
+const fixRateBuckets = new Map();
+function checkPrFixRateLimit(userKey) {
+  const now = Date.now();
+  const windowMs = 15 * 60_000;
+  const entry = fixRateBuckets.get(userKey) || { count: 0, resetAt: now + windowMs };
+  if (now > entry.resetAt) {
+    entry.count = 0;
+    entry.resetAt = now + windowMs;
+  }
+  if (entry.count >= 8) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+  }
+  entry.count += 1;
+  fixRateBuckets.set(userKey, entry);
+  return { allowed: true };
+}
+
 /**
  * POST /api/github/preview-fixes
  * Builds diff-style previews of safe fixes that can be applied via Pull Requests.
@@ -422,7 +721,8 @@ router.post('/preview-fixes', optionalAuth, (req, res) => {
   if (!report || !report.username) {
     return res.status(400).json({ error: 'GitHub report payload is required.' });
   }
-  const fixes = buildFixPreviewList(report);
+  const licenseType = req.body?.licenseType || 'MIT';
+  const fixes = buildFixPreviewList(report, { licenseType });
   const oauth = getUserGitHubOAuthToken(req.user?.id);
   return res.json({
     oauthConnected: Boolean(oauth),
@@ -442,6 +742,7 @@ const applyFixesSchema = z.object({
         filePath: z.string().min(1).max(200),
         title: z.string().min(1).max(200),
         content: z.string().min(1).max(100_000),
+        fixType: z.enum(['file', 'metadata']).optional(),
         createRepoIfMissing: z.boolean().optional(),
       })
     )
@@ -459,11 +760,25 @@ router.post('/apply-fixes', requireAuth, async (req, res) => {
     return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid fix payload.' });
   }
 
+  const rate = checkPrFixRateLimit(`user:${req.user.id}`);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      error: `Too many fix batches right now. Try again in ${Math.ceil(rate.retryAfterSeconds / 60)} minute(s).`,
+      retryAfterSeconds: rate.retryAfterSeconds,
+    });
+  }
+
   const oauth = getUserGitHubOAuthToken(req.user?.id);
   if (!oauth?.token) {
     return res.status(401).json({
       error: 'Connect your GitHub account via OAuth before creating Pull Requests.',
       code: 'GITHUB_OAUTH_REQUIRED',
+    });
+  }
+
+  if (parsed.data.username.toLowerCase() !== String(oauth.login || '').toLowerCase()) {
+    return res.status(403).json({
+      error: `You can only open Pull Requests on your own connected GitHub account (@${oauth.login}).`,
     });
   }
 
@@ -478,7 +793,15 @@ router.post('/apply-fixes', requireAuth, async (req, res) => {
       Number(req.user.id),
       'APPLY_PR_FIXES',
       oauth.login,
-      JSON.stringify(results.map((r) => ({ repo: r.repo, status: r.status, prUrl: r.prUrl || null })))
+      JSON.stringify(
+        results.map((r) => ({
+          repo: r.repo,
+          status: r.status,
+          branch: r.branch || null,
+          prUrl: r.prUrl || null,
+          filesApplied: r.filesApplied || [],
+        }))
+      )
     );
   } catch {
     // Ignore audit log failure
@@ -501,6 +824,206 @@ router.get('/audit-log', requireAuth, (req, res) => {
     .prepare('SELECT id, action, target, details, created_at FROM audit_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 30')
     .all(numericUserId);
   return res.json({ logs });
+});
+
+/**
+ * POST /api/github/portfolio-convert
+ * Converts a single repository into a grounded portfolio case study & README section (2.F6).
+ */
+router.post('/portfolio-convert', optionalAuth, async (req, res) => {
+  const { username, repo } = req.body || {};
+  if (!username || !repo?.name) {
+    return res.status(400).json({ error: 'Username and repository object are required.' });
+  }
+  const result = await convertRepoToPortfolioPiece({ username, repo });
+  return res.json(result);
+});
+
+/**
+ * POST /api/github/starter-repo
+ * Creates a starter repository (README + MIT LICENSE + CI) for a gap-closing project idea (Deep Scan only).
+ */
+router.post('/starter-repo', requireAuth, async (req, res) => {
+  const { repoName, description, readmeOutline = [] } = req.body || {};
+  const cleanRepo = String(repoName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80);
+
+  if (!cleanRepo) {
+    return res.status(400).json({ error: 'Valid repository name is required.' });
+  }
+
+  const oauth = getUserGitHubOAuthToken(req.user?.id);
+  if (!oauth?.token) {
+    return res.status(401).json({
+      error: 'Connect your GitHub account via OAuth before creating a starter repository.',
+      code: 'GITHUB_OAUTH_REQUIRED',
+    });
+  }
+
+  const ghPost = async (urlPath, method, body) => {
+    const r = await fetch(`https://api.github.com${urlPath}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${oauth.token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'BugBusterLab-StarterRepo/1.0',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    const payload = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(payload.message || `GitHub error (${r.status})`);
+    return payload;
+  };
+
+  try {
+    const created = await ghPost('/user/repos', 'POST', {
+      name: cleanRepo,
+      description: String(description || 'Starter portfolio project scaffolded by BugBuster Lab').slice(0, 180),
+      private: false,
+      auto_init: true,
+    });
+
+    const outlineText = Array.isArray(readmeOutline) && readmeOutline.length
+      ? readmeOutline.join('\n\n[ADD DETAIL HERE]\n\n')
+      : `# ${cleanRepo}\n\n${description || ''}\n\n## Getting Started\n\n## Architecture\n\n## License\nMIT\n`;
+
+    const ciText = `name: CI\non: [push, pull_request]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo "Add project test & build steps here"\n`;
+
+    const defaultBranch = created.default_branch || 'main';
+    // Fetch default README sha so we can update cleanly
+    let existingReadmeSha;
+    try {
+      const existing = await fetch(
+        `https://api.github.com/repos/${encodeURIComponent(oauth.login)}/${encodeURIComponent(cleanRepo)}/contents/README.md`,
+        { headers: { Authorization: `Bearer ${oauth.token}`, Accept: 'application/vnd.github+json' } }
+      ).then((r) => (r.ok ? r.json() : null));
+      existingReadmeSha = existing?.sha;
+    } catch {
+      existingReadmeSha = undefined;
+    }
+
+    await ghPost(`/repos/${encodeURIComponent(oauth.login)}/${encodeURIComponent(cleanRepo)}/contents/README.md`, 'PUT', {
+      message: 'docs: initialize structured portfolio README outline',
+      content: Buffer.from(outlineText, 'utf8').toString('base64'),
+      branch: defaultBranch,
+      ...(existingReadmeSha ? { sha: existingReadmeSha } : {}),
+    });
+
+    await ghPost(
+      `/repos/${encodeURIComponent(oauth.login)}/${encodeURIComponent(cleanRepo)}/contents/.github/workflows/ci.yml`,
+      'PUT',
+      {
+        message: 'ci: add starter GitHub Actions workflow',
+        content: Buffer.from(ciText, 'utf8').toString('base64'),
+        branch: defaultBranch,
+      }
+    );
+
+    db.prepare('INSERT INTO audit_logs (user_id, action, target, details) VALUES (?, ?, ?, ?)').run(
+      Number(req.user.id),
+      'CREATE_STARTER_REPO',
+      `${oauth.login}/${cleanRepo}`,
+      JSON.stringify({ url: created.html_url })
+    );
+
+    return res.status(201).json({
+      repoUrl: created.html_url,
+      fullName: created.full_name,
+    });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Could not create starter repository.' });
+  }
+});
+
+/**
+ * GET /api/github/roadmap/:username
+ * Fetches persisted 30-day roadmap completion states for a GitHub profile.
+ */
+router.get('/roadmap/:username', optionalAuth, (req, res) => {
+  const rows = db
+    .prepare('SELECT task_key, week, title, completed, auto_verified, updated_at FROM roadmap_tasks WHERE username = ?')
+    .all(req.params.username);
+  return res.json({
+    tasks: rows.map((r) => ({
+      taskKey: r.task_key,
+      week: r.week,
+      title: r.title,
+      completed: Boolean(r.completed),
+      autoVerified: Boolean(r.auto_verified),
+      updatedAt: r.updated_at,
+    })),
+  });
+});
+
+/**
+ * PATCH /api/github/roadmap/:username
+ * Toggles completion state of a 30-day roadmap task and computes optional gap summary.
+ */
+router.patch('/roadmap/:username', optionalAuth, (req, res) => {
+  const { taskKey, week = 1, title = '', completed = false, report } = req.body || {};
+  if (!taskKey) {
+    return res.status(400).json({ error: 'taskKey is required.' });
+  }
+  const numericUserId = req.user?.id && /^\d+$/.test(String(req.user.id)) ? Number(req.user.id) : null;
+  db.prepare(
+    `INSERT INTO roadmap_tasks (user_id, username, task_key, week, title, completed, auto_verified, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 0, datetime('now'))
+     ON CONFLICT(username, task_key) DO UPDATE SET
+       completed = excluded.completed,
+       updated_at = datetime('now')`
+  ).run(numericUserId, req.params.username, String(taskKey).slice(0, 80), Number(week) || 1, String(title).slice(0, 200), completed ? 1 : 0);
+
+  const savedRows = db
+    .prepare('SELECT task_key, completed FROM roadmap_tasks WHERE username = ?')
+    .all(req.params.username);
+  const savedMap = Object.fromEntries(savedRows.map((r) => [r.task_key, Boolean(r.completed)]));
+
+  return res.json({
+    taskKey,
+    completed: Boolean(completed),
+    gapAnalysis: report ? computeGapAnalysisAndRoadmap(report, report.targetRoles, report.seniority, savedMap) : null,
+  });
+});
+
+/**
+ * POST /api/github/digest-preference
+ * Opts the user in or out of weekly GitHub Doctor progress digests (2.F8).
+ */
+router.post('/digest-preference', requireAuth, (req, res) => {
+  const optIn = Boolean(req.body?.optIn);
+  const numericUserId = Number(req.user.id);
+  const unsubToken = crypto.randomBytes(16).toString('hex');
+  db.prepare('UPDATE users SET digest_opt_in = ?, digest_unsub_token = COALESCE(digest_unsub_token, ?) WHERE id = ?').run(
+    optIn ? 1 : 0,
+    unsubToken,
+    numericUserId
+  );
+  const userRow = db.prepare('SELECT digest_unsub_token FROM users WHERE id = ?').get(numericUserId);
+  return res.json({
+    optIn,
+    unsubscribeUrl: userRow?.digest_unsub_token
+      ? `/api/github/digest-unsubscribe/${userRow.digest_unsub_token}`
+      : null,
+  });
+});
+
+/**
+ * GET /api/github/digest-unsubscribe/:token
+ * One-click unsubscribe endpoint for weekly digest emails.
+ */
+router.get('/digest-unsubscribe/:token', (req, res) => {
+  const token = String(req.params.token || '');
+  const updated = db.prepare('UPDATE users SET digest_opt_in = 0 WHERE digest_unsub_token = ?').run(token);
+  if (!updated.changes) {
+    return res.status(404).send('Invalid or expired unsubscribe link.');
+  }
+  return res.send('You have been unsubscribed from BugBuster Lab weekly progress digests.');
 });
 
 export default router;

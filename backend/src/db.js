@@ -174,6 +174,69 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS secret_findings (
+    id TEXT PRIMARY KEY,
+    report_token TEXT NOT NULL,
+    username TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT 'Generic',
+    secret_type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    confidence TEXT NOT NULL DEFAULT 'High',
+    rule_name TEXT NOT NULL DEFAULT 'pattern-match',
+    masked_preview TEXT NOT NULL,
+    line_number INTEGER,
+    days_public INTEGER NOT NULL DEFAULT 0,
+    commit_count INTEGER NOT NULL DEFAULT 1,
+    repo_stars INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'open',
+    false_positive_reason TEXT,
+    steps_done TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS roadmap_tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    username TEXT NOT NULL,
+    report_token TEXT,
+    task_key TEXT NOT NULL,
+    week INTEGER NOT NULL DEFAULT 1,
+    title TEXT NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0,
+    auto_verified INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(username, task_key)
+  );
+
+  CREATE TABLE IF NOT EXISTS badge_opt_ins (
+    username TEXT PRIMARY KEY,
+    user_id INTEGER,
+    opt_in INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS leaderboards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE,
+    username TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    college TEXT NOT NULL DEFAULT '',
+    city TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'Full-stack',
+    seniority TEXT NOT NULL DEFAULT 'Junior',
+    latest_score INTEGER NOT NULL DEFAULT 0,
+    initial_score INTEGER NOT NULL DEFAULT 0,
+    monthly_delta INTEGER NOT NULL DEFAULT 0,
+    month_key TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
 `);
 
 function addColumnIfMissing(table, column, definition) {
@@ -190,7 +253,13 @@ addColumnIfMissing('users', 'reset_token_hash', 'TEXT');
 addColumnIfMissing('users', 'reset_expires_at', 'TEXT');
 addColumnIfMissing('users', 'github_login', 'TEXT');
 addColumnIfMissing('users', 'language', "TEXT NOT NULL DEFAULT 'en'");
+addColumnIfMissing('users', 'digest_opt_in', 'INTEGER NOT NULL DEFAULT 0');
+addColumnIfMissing('users', 'digest_unsub_token', 'TEXT');
 
 addColumnIfMissing('reports', 'is_public', 'INTEGER NOT NULL DEFAULT 1');
+
+addColumnIfMissing('github_reports', 'target_roles', "TEXT NOT NULL DEFAULT '[\"Full-stack\"]'");
+addColumnIfMissing('github_reports', 'seniority', "TEXT NOT NULL DEFAULT 'Junior'");
+addColumnIfMissing('github_reports', 'recruiter_view_json', 'TEXT');
 
 export default db;
