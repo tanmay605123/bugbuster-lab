@@ -40,7 +40,7 @@ const loginSchema = z.object({
     .max(128),
 });
 
-async function fetchSupabaseGoogleStatus(url, publishableKey) {
+async function fetchSupabaseOAuthStatus(url, publishableKey) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
@@ -49,20 +49,27 @@ async function fetchSupabaseGoogleStatus(url, publishableKey) {
       signal: controller.signal,
     });
     clearTimeout(timer);
-    if (!res.ok) return false;
+    if (!res.ok) return { google: false, github: false };
     const data = await res.json();
-    return Boolean(data?.external?.google);
+    return {
+      google: Boolean(data?.external?.google),
+      github: Boolean(data?.external?.github),
+    };
   } catch {
-    return false;
+    return { google: false, github: false };
   }
 }
 
 /**
  * GET /api/auth/config
- * Returns public Supabase OAuth client config (URL, publishable key, and whether Google
- * provider is enabled in Supabase Auth settings). Never exposes secret keys.
+ * Returns public OAuth client config (Google & GitHub availability). Never exposes secret keys.
  */
 router.get('/config', async (_req, res) => {
+  const githubDirectEnabled = Boolean(
+    (process.env.GITHUB_OAUTH_CLIENT_ID || '').trim() &&
+      (process.env.GITHUB_OAUTH_CLIENT_SECRET || '').trim() &&
+      !process.env.GITHUB_OAUTH_CLIENT_ID.includes('replace_with')
+  );
   try {
     const ready = await isSupabaseReady();
     const url = (process.env.SUPABASE_URL || '').trim();
@@ -76,19 +83,28 @@ router.get('/config', async (_req, res) => {
       return res.json({
         supabaseEnabled: false,
         googleEnabled: false,
+        githubSupabaseEnabled: false,
+        githubDirectEnabled,
       });
     }
 
-    const googleEnabled = await fetchSupabaseGoogleStatus(url, publishableKey);
+    const providers = await fetchSupabaseOAuthStatus(url, publishableKey);
     return res.json({
       supabaseEnabled: true,
       url,
       publishableKey,
-      googleEnabled,
+      googleEnabled: providers.google,
+      githubSupabaseEnabled: providers.github,
+      githubDirectEnabled,
     });
   } catch (err) {
     console.error('Auth config error:', err);
-    return res.json({ supabaseEnabled: false, googleEnabled: false });
+    return res.json({
+      supabaseEnabled: false,
+      googleEnabled: false,
+      githubSupabaseEnabled: false,
+      githubDirectEnabled,
+    });
   }
 });
 
@@ -193,8 +209,9 @@ router.post('/google/sync', requireAuth, async (req, res) => {
 router.post('/google', async (_req, res) => {
   const url = (process.env.SUPABASE_URL || '').trim();
   const publishableKey = (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
-  const googleEnabled =
-    url && publishableKey ? await fetchSupabaseGoogleStatus(url, publishableKey) : false;
+  const providers =
+    url && publishableKey ? await fetchSupabaseOAuthStatus(url, publishableKey) : { google: false };
+  const googleEnabled = providers.google;
 
   if (googleEnabled) {
     return res.json({

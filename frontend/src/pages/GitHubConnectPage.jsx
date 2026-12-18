@@ -156,8 +156,21 @@ export default function GitHubConnectPage() {
                 Authorize GitHub (PKCE + Minimal Scopes)
               </button>
             ) : (
-              <div style={{ padding: 14, borderRadius: 12, background: 'var(--status-warning-bg)', color: 'var(--status-warning)', fontSize: '0.9rem', width: '100%' }}>
-                <strong>GitHub OAuth App not configured yet:</strong> Add <code>GITHUB_OAUTH_CLIENT_ID</code> and <code>GITHUB_OAUTH_CLIENT_SECRET</code> in <code>backend/.env</code> (or Vercel Environment Variables) to enable Deep Scan &amp; one-click PRs. Quick Scan works immediately without OAuth!
+              <div style={{ padding: 14, borderRadius: 12, background: 'var(--status-warning-bg)', color: 'var(--status-warning)', fontSize: '0.9rem', width: '100%', display: 'grid', gap: 10 }}>
+                <div>
+                  <strong>GitHub OAuth App not configured yet:</strong> Add <code>GITHUB_OAUTH_CLIENT_ID</code> and <code>GITHUB_OAUTH_CLIENT_SECRET</code> in <code>backend/.env</code> (or Vercel Environment Variables) to enable GitHub Login, Deep Scan &amp; one-click PRs. Quick Scan works immediately without OAuth!
+                </div>
+                <div>
+                  <a
+                    href="https://github.com/settings/applications/new?name=BugBuster+Lab&url=https%3A%2F%2Fbugbuster-lab.vercel.app&callback_url=https%3A%2F%2Fbugbuster-lab.vercel.app%2Fapi%2Fauth%2Fgithub%2Fcallback"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-primary"
+                    style={{ minHeight: 40, fontSize: '0.84rem' }}
+                  >
+                    Create Pre-Filled GitHub OAuth App ↗
+                  </a>
+                </div>
               </div>
             )}
             <Link to="/" className="btn btn-secondary">

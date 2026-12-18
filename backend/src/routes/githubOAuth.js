@@ -24,6 +24,9 @@ function getAppBaseUrl(req) {
   if (process.env.APP_BASE_URL) {
     return process.env.APP_BASE_URL.replace(/\/$/, '');
   }
+  if (process.env.VERCEL_ENV === 'production' && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/$/, '')}`;
+  }
   const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
   const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5173';
   return `${proto}://${host}`;
@@ -90,10 +93,11 @@ router.get('/start', optionalAuth, (req, res) => {
   }
 
   const purpose = req.query.purpose === 'login' ? 'login' : 'deep';
+  const defaultNext = purpose === 'login' ? '/my-sites' : '/github/connect';
   const nextPath =
     typeof req.query.next === 'string' && req.query.next.startsWith('/')
       ? req.query.next
-      : '/github/connect';
+      : defaultNext;
 
   const state = crypto.randomBytes(24).toString('hex');
   const codeVerifier = crypto.randomBytes(32).toString('base64url');
@@ -102,7 +106,7 @@ router.get('/start', optionalAuth, (req, res) => {
 
   db.prepare(
     'INSERT INTO oauth_states (state, code_verifier, user_id, redirect_path, expires_at) VALUES (?, ?, ?, ?, ?)'
-  ).run(state, codeVerifier, numericUserId, nextPath, Date.now() + 10 * 60 * 1000);
+  ).run(state, codeVerifier, numericUserId, `${purpose}|${nextPath}`, Date.now() + 10 * 60 * 1000);
 
   const scope = purpose === 'login' ? 'read:user user:email' : 'read:user user:email repo';
   const baseUrl = getAppBaseUrl(req);
@@ -146,6 +150,8 @@ router.get('/callback', async (req, res) => {
   }
 
   try {
+    const baseUrl = getAppBaseUrl(req);
+    const callbackUrl = `${baseUrl}/api/auth/github/callback`;
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: {
@@ -156,6 +162,7 @@ router.get('/callback', async (req, res) => {
         client_id: creds.clientId,
         client_secret: creds.clientSecret,
         code,
+        redirect_uri: callbackUrl,
         code_verifier: stateRow.code_verifier,
       }),
     });
@@ -240,8 +247,20 @@ router.get('/callback', async (req, res) => {
     logAudit(userId, 'GITHUB_OAUTH_CONNECTED', ghUser.login, `Scopes: ${tokenData.scope || 'default'}`);
 
     const sessionToken = signToken(userObj);
-    const redirectTarget = stateRow.redirect_path || '/github/connect';
-    return res.redirect(`/github/connect?connected=1&next=${encodeURIComponent(redirectTarget)}#token=${encodeURIComponent(sessionToken)}`);
+    const rawTarget = stateRow.redirect_path || 'deep|/github/connect';
+    const [purpose, parsedNext] = rawTarget.includes('|')
+      ? rawTarget.split('|', 2)
+      : ['deep', rawTarget];
+    const redirectTarget = parsedNext && parsedNext.startsWith('/') ? parsedNext : '/my-sites';
+
+    if (purpose === 'login') {
+      return res.redirect(
+        `/auth/callback?provider=github&next=${encodeURIComponent(redirectTarget)}#token=${encodeURIComponent(sessionToken)}`
+      );
+    }
+    return res.redirect(
+      `/github/connect?connected=1&next=${encodeURIComponent(redirectTarget)}#token=${encodeURIComponent(sessionToken)}`
+    );
   } catch (err) {
     console.error('GitHub OAuth callback error:', err?.message);
     return res.redirect('/login?error=github_callback_error');

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiRequest, setStoredToken } from '../utils/api.js';
+import { apiRequest, buildApiUrl, setStoredToken } from '../utils/api.js';
 import { getAuthToken, initSecureStorage } from '../utils/secureStorage.js';
 import {
   checkNetworkOnline,
@@ -27,7 +27,9 @@ const AuthContext = createContext({
   login: async () => {},
   signup: async () => {},
   signInWithGoogle: async () => {},
+  signInWithGitHub: async () => {},
   completeGoogleSession: async () => {},
+  completeDirectTokenSession: async () => {},
   logout: () => {},
 });
 
@@ -196,6 +198,55 @@ export function AuthProvider({ children }) {
     return synced.user;
   }, []);
 
+  const completeDirectTokenSession = useCallback(async (token) => {
+    if (!token) throw new Error('Missing GitHub authentication token.');
+    await setStoredToken(token, true);
+    const data = await apiRequest('/api/auth/me', { token });
+    setUser(data.user || null);
+    if (data.quota) setQuota(data.quota);
+    return data.user;
+  }, []);
+
+  const signInWithGitHub = async ({ next = '/my-sites' } = {}) => {
+    const st = await apiRequest('/api/auth/github/status').catch(() => ({ oauthConfigured: false }));
+    if (st?.oauthConfigured) {
+      const startUrl = buildApiUrl(`/api/auth/github/start?purpose=login&next=${encodeURIComponent(next)}`);
+      if (isNativeApp()) {
+        await openExternalUrl(startUrl);
+      } else {
+        window.location.href = startUrl;
+      }
+      return;
+    }
+
+    const { getAuthConfig, getBrowserSupabase } = await import('../utils/supabaseClient.js');
+    const cfg = await getAuthConfig({ forceRefresh: true }).catch(() => ({}));
+    if (cfg?.supabaseEnabled && cfg?.githubSupabaseEnabled) {
+      const supabase = await getBrowserSupabase();
+      if (supabase) {
+        const native = isNativeApp();
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: 'github',
+          options: {
+            redirectTo: native
+              ? 'com.bugbusterlab.app://auth/callback'
+              : `${window.location.origin}/auth/callback?provider=github&next=${encodeURIComponent(next)}`,
+            skipBrowserRedirect: native,
+          },
+        });
+        if (error) throw new Error(error.message || 'Could not start GitHub Sign-In.');
+        if (native && data?.url) await openExternalUrl(data.url);
+        return;
+      }
+    }
+
+    const err = new Error(
+      'GitHub OAuth is not configured yet. Add GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET in Vercel Environment Variables (or enable GitHub in Supabase Auth) to enable GitHub Login & Sign Up.'
+    );
+    err.code = 'GITHUB_NOT_CONFIGURED';
+    throw err;
+  };
+
   const logout = () => {
     setStoredToken(null);
     setUser(null);
@@ -218,7 +269,9 @@ export function AuthProvider({ children }) {
         login,
         signup,
         signInWithGoogle,
+        signInWithGitHub,
         completeGoogleSession,
+        completeDirectTokenSession,
         logout,
       }}
     >
