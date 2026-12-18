@@ -33,20 +33,6 @@ function computeKeywordAndReadability($) {
     Math.min(100, Math.round(206.835 - 1.015 * (totalWords / sentences) - 84.6 * (syllables / totalWords)))
   );
 
-  if (brokenInternalCount > 0) {
-    score -= Math.min(10, brokenInternalCount * 4);
-    issues.push({
-      id: 'seo-broken-internal',
-      category: 'seo',
-      title: `${brokenInternalCount} broken internal link(s) (4xx/5xx) across crawled pages`,
-      status: 'warning',
-      explanation: `Crawled ${crawledPagesCount} internal URLs on ${domain} and found ${brokenInternalCount} returning HTTP error status codes.`,
-      howToFix: 'Update or redirect dead internal URLs (301/410) so crawlers and visitors never hit 404 dead ends.',
-      impact: 'Medium',
-      effort: 'Low',
-    });
-  }
-
   return { topKeywords, readabilityScore: flesch, wordCount: totalWords };
 }
 
@@ -63,37 +49,9 @@ async function checkLinkStatus(url) {
     }
     // 403/429 often come from anti-bot rules on external sites; only flag true 404/410/5xx as broken
     const isBroken = res.status === 404 || res.status === 410 || res.status >= 500;
-    if (brokenInternalCount > 0) {
-    score -= Math.min(10, brokenInternalCount * 4);
-    issues.push({
-      id: 'seo-broken-internal',
-      category: 'seo',
-      title: `${brokenInternalCount} broken internal link(s) (4xx/5xx) across crawled pages`,
-      status: 'warning',
-      explanation: `Crawled ${crawledPagesCount} internal URLs on ${domain} and found ${brokenInternalCount} returning HTTP error status codes.`,
-      howToFix: 'Update or redirect dead internal URLs (301/410) so crawlers and visitors never hit 404 dead ends.',
-      impact: 'Medium',
-      effort: 'Low',
-    });
-  }
-
-  return { url, status: res.status, isBroken };
+    return { url, status: res.status, isBroken };
   } catch (err) {
-    if (brokenInternalCount > 0) {
-    score -= Math.min(10, brokenInternalCount * 4);
-    issues.push({
-      id: 'seo-broken-internal',
-      category: 'seo',
-      title: `${brokenInternalCount} broken internal link(s) (4xx/5xx) across crawled pages`,
-      status: 'warning',
-      explanation: `Crawled ${crawledPagesCount} internal URLs on ${domain} and found ${brokenInternalCount} returning HTTP error status codes.`,
-      howToFix: 'Update or redirect dead internal URLs (301/410) so crawlers and visitors never hit 404 dead ends.',
-      impact: 'Medium',
-      effort: 'Low',
-    });
-  }
-
-  return { url, status: 0, isBroken: false, error: err?.message || 'Timeout' };
+    return { url, status: 0, isBroken: false, error: err?.message || 'Timeout' };
   }
 }
 
@@ -602,12 +560,6 @@ export async function runSeoCheck(snapshot) {
     });
   }
 
-  const finalScore = Math.max(15, Math.min(100, Math.round(score)));
-  const note =
-    brokenLinks.length > 0
-      ? `${brokenLinks.length} broken link(s) found; ${sitemapFound ? 'sitemap verified' : 'sitemap missing'}.`
-      : `${title ? 'Title' : 'Missing title'} & ${metaDesc ? 'meta description' : 'missing description'} · ${sitemapFound ? 'sitemap found' : 'no sitemap'}.`;
-
   if (brokenInternalCount > 0) {
     score -= Math.min(10, brokenInternalCount * 4);
     issues.push({
@@ -621,6 +573,12 @@ export async function runSeoCheck(snapshot) {
       effort: 'Low',
     });
   }
+
+  const finalScore = Math.max(15, Math.min(100, Math.round(score)));
+  const note =
+    brokenLinks.length > 0
+      ? `${brokenLinks.length} broken link(s) found; ${sitemapFound ? 'sitemap verified' : 'sitemap missing'}.`
+      : `${title ? 'Title' : 'Missing title'} & ${metaDesc ? 'meta description' : 'missing description'} · ${sitemapFound ? 'sitemap found' : 'no sitemap'}.`;
 
   return {
     category: 'seo',

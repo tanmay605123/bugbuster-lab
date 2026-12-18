@@ -231,3 +231,28 @@ test('Component DOM test: SecurityTab hides Start rescue on public scans of anot
   assert.ok(html.includes('Redacted (public scan)'));
   assert.equal(html.includes('Start rescue'), false);
 });
+
+test('Website Tester modules runSeoCheck and runAccessibilityCheck run without ReferenceErrors', async () => {
+  const requireFromBackend = createRequire(path.join(rootDir, 'backend', 'package.json'));
+  const cheerio = requireFromBackend('cheerio');
+  const { runSeoCheck } = await import('../backend/src/checks/seo.js');
+  const { runAccessibilityCheck } = await import('../backend/src/checks/accessibility.js');
+
+  const sampleHtml = `<!doctype html><html lang="en"><head><title>Example App — Fast Auditing</title><meta name="description" content="Sample auditing website description text for testing." /></head><body><a href="#main-content" class="skip-link">Skip</a><main id="main-content"><h1>Example App</h1><p>Word count test sentence here. Another sentence for readability.</p></main></body></html>`;
+  const $ = cheerio.load(sampleHtml);
+  const snapshot = {
+    domain: 'example.com',
+    finalUrl: 'https://example.com/',
+    html: sampleHtml,
+    statusCode: 200,
+    headers: {},
+    redirectChain: [],
+    $,
+  };
+
+  const [seo, a11y] = await Promise.all([runSeoCheck(snapshot), runAccessibilityCheck(snapshot)]);
+  assert.equal(seo.category, 'seo');
+  assert.ok(seo.score >= 15 && seo.score <= 100);
+  assert.equal(a11y.category, 'accessibility');
+  assert.ok(a11y.score >= 15 && a11y.score <= 100);
+});
