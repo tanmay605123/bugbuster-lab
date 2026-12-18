@@ -2,9 +2,22 @@ import crypto from 'node:crypto';
 import express from 'express';
 import db from '../db.js';
 import { optionalAuth, requireAuth, signToken } from '../middleware/auth.js';
-import { encryptSecret } from '../utils/tokenCrypto.js';
+import { decryptSecret, encryptSecret } from '../utils/tokenCrypto.js';
 
 const router = express.Router();
+const OAUTH_COOKIE_NAME = 'bb_gh_oauth';
+
+function parseCookies(cookieHeader = '') {
+  const out = {};
+  for (const part of String(cookieHeader || '').split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
 
 function getOAuthCredentials() {
   const clientId = (process.env.GITHUB_OAUTH_CLIENT_ID || '').trim();
@@ -104,9 +117,28 @@ router.get('/start', optionalAuth, (req, res) => {
   const codeChallenge = base64UrlSha256(codeVerifier);
   const numericUserId = req.user?.id && /^\d+$/.test(String(req.user.id)) ? Number(req.user.id) : null;
 
+  const expiresAt = Date.now() + 10 * 60 * 1000;
   db.prepare(
     'INSERT INTO oauth_states (state, code_verifier, user_id, redirect_path, expires_at) VALUES (?, ?, ?, ?, ?)'
-  ).run(state, codeVerifier, numericUserId, `${purpose}|${nextPath}`, Date.now() + 10 * 60 * 1000);
+  ).run(state, codeVerifier, numericUserId, `${purpose}|${nextPath}`, expiresAt);
+
+  // Encrypted httpOnly cookie fallback so PKCE state survives Vercel serverless cold-starts/hops
+  const encryptedStateCookie = encryptSecret(
+    JSON.stringify({
+      state,
+      codeVerifier,
+      userId: numericUserId,
+      redirectPath: `${purpose}|${nextPath}`,
+      expiresAt,
+    })
+  );
+  res.cookie(OAUTH_COOKIE_NAME, encryptedStateCookie, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL),
+    path: '/api/auth/github',
+    maxAge: 10 * 60 * 1000,
+  });
 
   const scope = purpose === 'login' ? 'read:user user:email' : 'read:user user:email repo';
   const baseUrl = getAppBaseUrl(req);
@@ -141,10 +173,30 @@ router.get('/callback', async (req, res) => {
     return res.redirect('/login?error=github_oauth_cancelled');
   }
 
-  const stateRow = db.prepare('SELECT * FROM oauth_states WHERE state = ?').get(state);
+  let stateRow = db.prepare('SELECT * FROM oauth_states WHERE state = ?').get(state);
   if (stateRow) {
     db.prepare('DELETE FROM oauth_states WHERE state = ?').run(state);
+  } else {
+    const cookies = parseCookies(req.headers.cookie);
+    const rawCookie = cookies[OAUTH_COOKIE_NAME];
+    if (rawCookie) {
+      try {
+        const parsedCookie = JSON.parse(decryptSecret(rawCookie) || '{}');
+        if (parsedCookie.state && parsedCookie.state === state && parsedCookie.codeVerifier) {
+          stateRow = {
+            state: parsedCookie.state,
+            code_verifier: parsedCookie.codeVerifier,
+            user_id: parsedCookie.userId || null,
+            redirect_path: parsedCookie.redirectPath || 'login|/my-sites',
+            expires_at: parsedCookie.expiresAt || 0,
+          };
+        }
+      } catch {
+        // Ignore tampered cookie
+      }
+    }
   }
+  res.clearCookie(OAUTH_COOKIE_NAME, { path: '/api/auth/github' });
   if (!stateRow || stateRow.expires_at < Date.now()) {
     return res.redirect('/login?error=github_state_expired');
   }
@@ -246,6 +298,7 @@ router.get('/callback', async (req, res) => {
 
     logAudit(userId, 'GITHUB_OAUTH_CONNECTED', ghUser.login, `Scopes: ${tokenData.scope || 'default'}`);
 
+    userObj = { ...userObj, provider: 'github', githubLogin: ghUser.login };
     const sessionToken = signToken(userObj);
     const rawTarget = stateRow.redirect_path || 'deep|/github/connect';
     const [purpose, parsedNext] = rawTarget.includes('|')

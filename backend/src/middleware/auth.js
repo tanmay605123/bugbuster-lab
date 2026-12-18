@@ -13,6 +13,8 @@ export function signToken(user) {
       sub: user.id,
       email: user.email,
       name: user.name,
+      provider: user.provider || 'local',
+      ...(user.githubLogin ? { githubLogin: user.githubLogin } : {}),
     },
     JWT_SECRET,
     { expiresIn: '2h' }
@@ -21,25 +23,28 @@ export function signToken(user) {
 
 async function resolveBearerUser(token) {
   if (await isSupabaseReady()) {
-    const { data: authResult, error } = await verifySupabaseBearer(token);
-    if (error || !authResult?.userClaims?.id) {
-      return null;
+    try {
+      const { data: authResult, error } = await verifySupabaseBearer(token);
+      if (!error && authResult?.userClaims?.id) {
+        const claims = authResult.userClaims;
+        const rawMeta = authResult.jwtClaims?.user_metadata || {};
+        const appMeta = authResult.jwtClaims?.app_metadata || {};
+        return {
+          user: {
+            id: claims.id,
+            email: claims.email || '',
+            name:
+              rawMeta.full_name ||
+              rawMeta.name ||
+              (claims.email ? claims.email.split('@')[0] : 'User'),
+            provider: appMeta.provider || 'supabase',
+          },
+          authCtx: authResult,
+        };
+      }
+    } catch {
+      // Fall through to verify locally-issued JWT (e.g., direct GitHub OAuth session token)
     }
-    const claims = authResult.userClaims;
-    const rawMeta = authResult.jwtClaims?.user_metadata || {};
-    const appMeta = authResult.jwtClaims?.app_metadata || {};
-    return {
-      user: {
-        id: claims.id,
-        email: claims.email || '',
-        name:
-          rawMeta.full_name ||
-          rawMeta.name ||
-          (claims.email ? claims.email.split('@')[0] : 'User'),
-        provider: appMeta.provider || 'supabase',
-      },
-      authCtx: authResult,
-    };
   }
 
   const payload = jwt.verify(token, JWT_SECRET);
@@ -48,6 +53,8 @@ async function resolveBearerUser(token) {
       id: payload.sub,
       email: payload.email,
       name: payload.name,
+      provider: payload.provider || 'local',
+      githubLogin: payload.githubLogin || null,
     },
     authCtx: null,
   };
