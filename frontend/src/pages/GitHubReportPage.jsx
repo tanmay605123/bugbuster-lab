@@ -22,6 +22,7 @@ import RecruitersEyeTab from '../components/recruiter/RecruitersEyeTab.jsx';
 import SecurityTab from '../components/security/SecurityTab.jsx';
 import { apiRequest } from '../utils/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useScanExperience } from '../context/ScanExperienceContext.jsx';
 import { copyTextNative, hapticTap, shareContentNative } from '../utils/native.js';
 import { getCachedReportByToken, saveScanToHistory } from '../utils/secureStorage.js';
 import {
@@ -154,6 +155,7 @@ export default function GitHubReportPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isOnline } = useAuth();
+  const { experienceMode, setExperienceMode, setActiveReportContext } = useScanExperience();
 
   const [report, setReport] = useState(() => {
     if (location.state?.report) return location.state.report;
@@ -189,6 +191,7 @@ export default function GitHubReportPage() {
   useEffect(() => {
     if (report) {
       saveScanToHistory(report);
+      setActiveReportContext(report);
       return;
     }
     let cancelled = false;

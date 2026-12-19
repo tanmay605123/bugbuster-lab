@@ -5,6 +5,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { I18nProvider } from './context/I18nContext.jsx';
+import { ScanExperienceProvider } from './context/ScanExperienceContext.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import AnimatedBackground from './components/AnimatedBackground.jsx';
 import Navbar from './components/Navbar.jsx';
@@ -12,6 +13,7 @@ import MobileHeader from './components/MobileHeader.jsx';
 import OfflineBanner from './components/OfflineBanner.jsx';
 import BottomTabBar from './components/BottomTabBar.jsx';
 import Footer from './components/Footer.jsx';
+import BugBusterChat from './components/BugBusterChat.jsx';
 import AppUpdateModal from './components/AppUpdateModal.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import { isNativeApp } from './utils/native.js';
@@ -193,29 +195,32 @@ function AppRoutes() {
 export default function App() {
   return (
     <I18nProvider>
-      <ThemeProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <MobileRuntimeBridge>
-              <a href="#main-content" className="skip-link">
-                Skip to main content
-              </a>
-              <AnimatedBackground />
-              <Navbar />
-              <MobileHeader />
-              <OfflineBanner />
-              <main id="main-content" className="main-content" tabIndex={-1}>
-                <ErrorBoundary>
-                  <AppRoutes />
-                </ErrorBoundary>
-              </main>
-              <Footer />
-              <BottomTabBar />
-              <AppUpdateModal />
-            </MobileRuntimeBridge>
-          </BrowserRouter>
-        </AuthProvider>
-      </ThemeProvider>
+      <ScanExperienceProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <MobileRuntimeBridge>
+                <a href="#main-content" className="skip-link">
+                  Skip to main content
+                </a>
+                <AnimatedBackground />
+                <Navbar />
+                <MobileHeader />
+                <OfflineBanner />
+                <main id="main-content" className="main-content" tabIndex={-1}>
+                  <ErrorBoundary>
+                    <AppRoutes />
+                  </ErrorBoundary>
+                </main>
+                <Footer />
+                <BottomTabBar />
+                <BugBusterChat />
+                <AppUpdateModal />
+              </MobileRuntimeBridge>
+            </BrowserRouter>
+          </AuthProvider>
+        </ThemeProvider>
+      </ScanExperienceProvider>
     </I18nProvider>
   );
 }

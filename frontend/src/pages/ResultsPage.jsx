@@ -11,6 +11,7 @@ import BottomSheet from '../components/BottomSheet.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useScanExperience } from '../context/ScanExperienceContext.jsx';
 import { copyTextNative, hapticTap, shareContentNative } from '../utils/native.js';
 import { getCachedReportByToken, saveScanToHistory } from '../utils/secureStorage.js';
 
@@ -34,6 +35,7 @@ export default function ResultsPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, quota, isOnline } = useAuth();
+  const { experienceMode, setExperienceMode, setActiveReportContext } = useScanExperience();
 
   const [report, setReport] = useState(() => {
     if (location.state?.report) return location.state.report;
@@ -57,6 +59,7 @@ export default function ResultsPage() {
   useEffect(() => {
     if (report) {
       saveScanToHistory(report);
+      setActiveReportContext(report);
       return;
     }
     if (!isOnline) {
