@@ -342,7 +342,7 @@ export default function GitHubReportPage() {
 
   const sub = report.subScores || {};
   const badgeUrl = `${window.location.origin}/badge/github/${encodeURIComponent(report.username)}.svg`;
-  const badgeMarkdown = `[![GitHub Score](${badgeUrl})](${window.location.origin}/report/github/${report.shareToken})`;
+  const badgeMarkdown = `[![Scored ${report.overallScore} on BugBuster Lab](${badgeUrl})](https://bugbuster-lab.vercel.app/report/github/${report.shareToken})`;
   const shareCardUrl = `${window.location.origin}/api/badge/github/${encodeURIComponent(report.username)}/card.svg`;
 
   const toggleBadgeOptIn = async () => {

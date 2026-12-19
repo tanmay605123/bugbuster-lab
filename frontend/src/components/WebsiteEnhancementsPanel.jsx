@@ -89,7 +89,7 @@ export default function WebsiteEnhancementsPanel({ report, activeTab = 'overview
     setTimeout(() => setCopiedKey(''), 1800);
   };
 
-  const badgeMarkdown = `[![BugBuster Score](${window.location.origin}/api/badge/website/${encodeURIComponent(report.domain)}.svg)](${window.location.origin}/report/${report.shareToken})`;
+  const badgeMarkdown = `[![Scored ${report.overallScore} on BugBuster Lab](${window.location.origin}/api/badge/website/${encodeURIComponent(report.domain)}.svg)](https://bugbuster-lab.vercel.app/report/${report.shareToken})`;
 
   return (
     <div style={{ display: 'grid', gap: 16, marginBottom: 18 }}>

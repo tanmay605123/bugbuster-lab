@@ -170,6 +170,7 @@ function AppRoutes() {
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/compare" element={<ComparePage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/docs" element={<ApiDocsPage />} />
           <Route path="/docs/api" element={<ApiDocsPage />} />
           <Route path="/forgot-password" element={<AccountRecoveryPage mode="forgot" />} />
           <Route path="/reset-password" element={<AccountRecoveryPage mode="reset" />} />
