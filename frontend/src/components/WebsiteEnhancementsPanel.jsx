@@ -1,5 +1,35 @@
 import { useState } from 'react';
 import { copyTextNative, hapticTap } from '../utils/native.js';
+import { useScanExperience } from '../context/ScanExperienceContext.jsx';
+
+const EFFORT_MINUTES = {
+  Low: '5 min',
+  Medium: '15 min',
+  High: '35 min',
+};
+
+const CWV_PLAIN_ENGLISH = [
+  {
+    metric: 'LCP (Largest Contentful Paint)',
+    meaning: 'How fast the biggest hero image or headline appears on screen.',
+    target: '≤ 2.5s',
+  },
+  {
+    metric: 'INP (Interaction to Next Paint)',
+    meaning: 'How quickly buttons and menus react when someone clicks or taps.',
+    target: '≤ 200ms',
+  },
+  {
+    metric: 'CLS (Cumulative Layout Shift)',
+    meaning: 'Whether buttons or text jump around unexpectedly while loading.',
+    target: '≤ 0.1',
+  },
+  {
+    metric: 'FCP (First Contentful Paint)',
+    meaning: 'How quickly the visitor sees the very first visual feedback.',
+    target: '≤ 1.8s',
+  },
+];
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -21,8 +51,11 @@ function downloadText(filename, content) {
 }
 
 export default function WebsiteEnhancementsPanel({ report, activeTab = 'overview' }) {
+  const { experienceMode } = useScanExperience();
   const [selectedPackFile, setSelectedPackFile] = useState('vercel.json');
   const [previewPlatform, setPreviewPlatform] = useState('LinkedIn');
+  const [previewViewport, setPreviewViewport] = useState('Mobile');
+  const [tickedFixIds, setTickedFixIds] = useState([]);
   const [copiedKey, setCopiedKey] = useState('');
 
   if (!report) return null;
@@ -33,6 +66,21 @@ export default function WebsiteEnhancementsPanel({ report, activeTab = 'overview
   const traffic = report.metrics?.traffic || {};
   const fixPack = report.fixPack || null;
   const packKeys = fixPack ? Object.keys(fixPack) : [];
+
+  const priorityFixes = (report.issues || [])
+    .filter((i) => i.status === 'fail' || i.status === 'warning')
+    .sort((a, b) => (b.estimatedPoints || 0) - (a.estimatedPoints || 0))
+    .slice(0, 6);
+
+  const gainedPoints = priorityFixes
+    .filter((f) => tickedFixIds.includes(f.id))
+    .reduce((sum, f) => sum + (f.estimatedPoints || 4), 0);
+  const projectedScore = Math.min(100, (report.overallScore || 0) + gainedPoints);
+
+  const toggleTickedFix = (id) => {
+    hapticTap('light');
+    setTickedFixIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const copyWithFeedback = async (key, text) => {
     hapticTap('light');
@@ -45,59 +93,135 @@ export default function WebsiteEnhancementsPanel({ report, activeTab = 'overview
 
   return (
     <div style={{ display: 'grid', gap: 16, marginBottom: 18 }}>
-      {/* Plain-language summary + Top 5 priority fixes */}
-      {activeTab === 'overview' && (report.plainSummary || report.top5Fixes?.length > 0) && (
+      {/* Plain-language summary + Tickable Fix Priority Checklist + Live Projected Score */}
+      {activeTab === 'overview' && (report.plainSummary || priorityFixes.length > 0) && (
         <section className="card" style={{ padding: 20, background: 'var(--accent-soft)' }}>
-          {report.plainSummary && (
-            <div style={{ marginBottom: report.top5Fixes?.length ? 14 : 0 }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase' }}>
-                Plain-Language Summary
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+            {report.plainSummary && (
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase' }}>
+                  {experienceMode === 'beginner' ? 'Plain-English Summary' : 'Executive Audit Summary'}
+                </div>
+                <p style={{ margin: '4px 0 0', fontWeight: 700, fontSize: '1.05rem' }}>{report.plainSummary}</p>
               </div>
-              <p style={{ margin: '4px 0 0', fontWeight: 700, fontSize: '1.05rem' }}>{report.plainSummary}</p>
+            )}
+            <div
+              aria-live="polite"
+              style={{
+                padding: '10px 14px',
+                borderRadius: 12,
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border)',
+                textAlign: 'right',
+              }}
+            >
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-slate)', fontWeight: 600 }}>Projected Score</div>
+              <div style={{ fontSize: '1.28rem', fontWeight: 800, color: gainedPoints > 0 ? 'var(--status-pass)' : 'var(--accent)' }}>
+                {projectedScore}/100 {gainedPoints > 0 && `(+${gainedPoints})`}
+              </div>
             </div>
-          )}
+          </div>
 
-          {report.top5Fixes?.length > 0 && (
+          {priorityFixes.length > 0 && (
             <div>
-              <h2 style={{ margin: '0 0 10px', fontSize: '1.05rem' }}>Top 5 Priority Fixes (Impact vs Effort)</h2>
+              <h2 style={{ margin: '0 0 10px', fontSize: '1.05rem' }}>
+                Fix Priority Checklist (tick fixes to preview your new score)
+              </h2>
               <div style={{ display: 'grid', gap: 8 }}>
-                {report.top5Fixes.map((fix, idx) => (
-                  <div
-                    key={fix.id}
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      background: 'var(--bg-card)',
-                      border: '1px solid var(--border)',
-                    }}
-                  >
-                    <div>
-                      <strong>{idx + 1}. {fix.title}</strong>
-                      <div style={{ fontSize: '0.82rem', color: 'var(--text-slate)' }}>{fix.howToFix}</div>
-                    </div>
-                    <span className="status-badge status-pass">+{fix.estimatedPoints} pts · {fix.effort} effort</span>
-                  </div>
-                ))}
+                {priorityFixes.map((fix, idx) => {
+                  const isDone = tickedFixIds.includes(fix.id);
+                  return (
+                    <label
+                      key={fix.id}
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        background: isDone ? 'var(--status-pass-bg)' : 'var(--bg-card)',
+                        border: '1px solid var(--border)',
+                        cursor: 'pointer',
+                        minHeight: 44,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 200 }}>
+                        <input
+                          type="checkbox"
+                          checked={isDone}
+                          onChange={() => toggleTickedFix(fix.id)}
+                          style={{ marginTop: 4 }}
+                        />
+                        <div>
+                          <strong style={{ textDecoration: isDone ? 'line-through' : 'none' }}>
+                            {idx + 1}. {fix.title}
+                          </strong>
+                          <div style={{ fontSize: '0.82rem', color: 'var(--text-slate)' }}>{fix.howToFix}</div>
+                        </div>
+                      </div>
+                      <span className="status-badge status-pass">
+                        {EFFORT_MINUTES[fix.effort] || '10 min'}, +{fix.estimatedPoints || 4} pts
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             </div>
           )}
         </section>
       )}
 
-      {/* Core Web Vitals & Page Weight Breakdown */}
-      {(activeTab === 'overview' || activeTab === 'performance') && (perf.weightBreakdown || perf.coreWebVitals?.mobile || perf.coreWebVitals?.desktop) && (
+      {/* Core Web Vitals & Carbon Footprint */}
+      {(activeTab === 'overview' || activeTab === 'performance') && (perf.weightBreakdown || perf.carbonFootprint || perf.coreWebVitals?.mobile || perf.coreWebVitals?.desktop) && (
         <section className="card" style={{ padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Core Web Vitals &amp; Page Weight Breakdown</h2>
+            <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Core Web Vitals, Weight &amp; Carbon Footprint</h2>
             <span className="pill-tag">
               {perf.http3Advertised ? 'HTTP/3 Ready' : 'HTTP/1.1–2'} · {perf.thirdPartyScripts ?? 0} third-party scripts
             </span>
           </div>
+
+          {perf.carbonFootprint && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 12,
+                background: 'var(--status-pass-bg)',
+                border: '1px solid var(--border)',
+                marginBottom: 14,
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+              }}
+            >
+              <div>
+                <strong style={{ fontSize: '0.96rem', color: 'var(--status-pass)' }}>
+                  Carbon Footprint Score: {perf.carbonFootprint.carbonScore}/100 (Grade {perf.carbonFootprint.carbonGrade})
+                </strong>
+                <div style={{ fontSize: '0.83rem', color: 'var(--text-primary)', marginTop: 2 }}>
+                  Estimated {perf.carbonFootprint.gramsCo2PerView}g CO₂ per page view
+                  {perf.carbonFootprint.greenHosted ? ' · Clean/edge CDN detected (-18% energy discount)' : ''}.
+                </div>
+              </div>
+              <span className="pill-tag">Measured payload: {formatBytes(perf.carbonFootprint.measuredBytes)}</span>
+            </div>
+          )}
+
+          {experienceMode === 'beginner' && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, marginBottom: 14 }}>
+              {CWV_PLAIN_ENGLISH.map((item) => (
+                <div key={item.metric} style={{ padding: 10, borderRadius: 10, background: 'var(--bg-subtle)' }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--accent)' }}>{item.metric}</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-slate)', marginTop: 2 }}>{item.meaning}</div>
+                  <div style={{ fontSize: '0.74rem', fontWeight: 700, marginTop: 4 }}>Good target: {item.target}</div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {perf.weightBreakdown && (
             <div className="grid-4-stack" style={{ marginBottom: 14 }}>
@@ -268,6 +392,53 @@ export default function WebsiteEnhancementsPanel({ report, activeTab = 'overview
             </section>
           )}
         </div>
+      )}
+
+      {/* Multi-Viewport Mobile / Tablet / Desktop Layout & Overflow Audit */}
+      {(activeTab === 'overview' || activeTab === 'frontend') && fe.responsiveAudit?.viewports && (
+        <section className="card" style={{ padding: 20 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Mobile, Tablet &amp; Desktop Viewport Check</h2>
+              <p style={{ margin: '2px 0 0', fontSize: '0.84rem', color: 'var(--text-slate)' }}>
+                Simulated layout preview and horizontal overflow warnings across 375px, 768px, and 1280px breakpoints.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {fe.responsiveAudit.viewports.map((vp) => (
+                <button
+                  key={vp.name}
+                  type="button"
+                  className={`btn ${previewViewport === vp.name ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ minHeight: 38, padding: '4px 12px', fontSize: '0.8rem' }}
+                  onClick={() => setPreviewViewport(vp.name)}
+                >
+                  {vp.name} ({vp.widthPx}px)
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            {fe.responsiveAudit.viewports.map((vp) => (
+              <div
+                key={vp.name}
+                style={{
+                  padding: 12,
+                  borderRadius: 12,
+                  border: previewViewport === vp.name ? '2px solid var(--accent)' : '1px solid var(--border)',
+                  background: vp.status === 'pass' ? 'var(--status-pass-bg)' : 'var(--status-warning-bg)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '0.9rem', marginBottom: 4 }}>
+                  <span>{vp.name} ({vp.widthPx}px)</span>
+                  <span>{vp.status === 'pass' ? '✓ Clean' : '! Overflow risk'}</span>
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-primary)' }}>{vp.note}</div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Fix Pack Downloader & Embeddable Score Badge */}

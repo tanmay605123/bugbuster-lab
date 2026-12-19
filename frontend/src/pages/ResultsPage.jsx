@@ -8,6 +8,7 @@ import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
 import WebsiteEnhancementsPanel from '../components/WebsiteEnhancementsPanel.jsx';
 import PageHead from '../components/PageHead.jsx';
 import BottomSheet from '../components/BottomSheet.jsx';
+import ExperienceModeToggle from '../components/ExperienceModeToggle.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -184,6 +185,7 @@ export default function ResultsPage() {
         </div>
 
         <div className="header-actions no-print">
+          <ExperienceModeToggle />
           <Link to="/" className="btn btn-secondary" onClick={() => hapticTap('light')}>
             Test another site
           </Link>

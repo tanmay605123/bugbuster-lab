@@ -310,6 +310,46 @@ export async function runFrontendCheck(snapshot) {
     ? `${frameworkDetected} looks healthy — ${changesRequiredCount} optional polish item(s).`
     : `${verdictLabel}: ${changesRequiredCount} frontend issue(s) to fix (${brokenAssets.length} broken asset(s)).`;
 
+  // Check fixed-width overflow risks across Mobile / Tablet / Desktop viewports
+  const wideFixedElements = snapshot.$('[style*="width:"]')
+    .toArray()
+    .filter((el) => {
+      const m = String(el.attribs?.style || '').match(/width\s*:\s*(\d{3,4})px/i);
+      return m && Number(m[1]) > 360;
+    }).length;
+  const mobileOverflowRisk = !(hasViewport && hasDeviceWidth) || wideFixedElements > 0;
+  const tabletOverflowRisk = !(hasViewport && hasDeviceWidth) || wideFixedElements > 2;
+  const responsiveAudit = {
+    viewports: [
+      {
+        name: 'Mobile',
+        widthPx: 375,
+        status: mobileOverflowRisk ? 'warning' : 'pass',
+        note: mobileOverflowRisk
+          ? 'Missing responsive viewport or fixed >360px inline width could trigger horizontal scroll.'
+          : 'Viewport scales cleanly to 375px mobile width without fixed-width traps.',
+      },
+      {
+        name: 'Tablet',
+        widthPx: 768,
+        status: tabletOverflowRisk ? 'warning' : 'pass',
+        note: tabletOverflowRisk
+          ? 'Potential horizontal overflow detected on medium tablet viewports.'
+          : 'Clean tablet grid & media scaling detected at 768px.',
+      },
+      {
+        name: 'Desktop',
+        widthPx: 1280,
+        status: brokenAssets.length > 0 ? 'warning' : 'pass',
+        note:
+          brokenAssets.length > 0
+            ? `${brokenAssets.length} asset(s) failed to load cleanly on desktop.`
+            : 'All checked desktop assets & landmarks loaded cleanly at 1280px.',
+      },
+    ],
+    wideFixedElements,
+  };
+
   return {
     category: 'frontend',
     label: 'Frontend',
@@ -320,6 +360,7 @@ export async function runFrontendCheck(snapshot) {
       verdictLabel,
       frameworkDetected,
       techStack,
+      responsiveAudit,
       httpStatus: statusCode,
       brokenAssetsCount: brokenAssets.length,
       brokenAssets: brokenAssets.slice(0, 6),

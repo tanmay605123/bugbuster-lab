@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { copyTextNative, hapticTap } from '../utils/native.js';
+import { useScanExperience } from '../context/ScanExperienceContext.jsx';
 
 const STATUS_LABELS = {
   pass: 'Pass',
@@ -28,9 +29,11 @@ function buildAiPrompt(issue) {
  * stack-specific code snippets, "Copy as AI prompt", and "How to fix" expander.
  */
 export default function IssueRow({ issue, defaultExpanded = false, onOpenSheet }) {
+  const { experienceMode } = useScanExperience();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [selectedStack, setSelectedStack] = useState('Generic');
   const [copiedKey, setCopiedKey] = useState('');
+  const [showCodeInBeginner, setShowCodeInBeginner] = useState(false);
   const statusKey = STATUS_LABELS[issue.status] ? issue.status : 'warning';
   const panelId = `fix-panel-${issue.id}`;
 
@@ -130,24 +133,50 @@ export default function IssueRow({ issue, defaultExpanded = false, onOpenSheet }
             </div>
           </div>
 
-          <div style={{ marginBottom: issue.stackSnippets ? 10 : 0 }}>{issue.howToFix}</div>
+          <div style={{ marginBottom: issue.stackSnippets ? 10 : 0 }}>
+            {experienceMode === 'beginner' ? (
+              <p style={{ margin: 0, lineHeight: 1.55 }}>{issue.howToFix}</p>
+            ) : (
+              <div>
+                <p style={{ margin: '0 0 6px', lineHeight: 1.55 }}>{issue.howToFix}</p>
+                {issue.details && (
+                  <pre className="code-block" style={{ marginTop: 6, fontSize: '0.78rem' }}>
+                    {typeof issue.details === 'string' ? issue.details : JSON.stringify(issue.details, null, 2)}
+                  </pre>
+                )}
+              </div>
+            )}
+          </div>
 
           {issue.stackSnippets && (
             <div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                {STACK_OPTIONS.map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    className={`btn ${selectedStack === st ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{ minHeight: 30, padding: '3px 10px', fontSize: '0.78rem' }}
-                    onClick={() => setSelectedStack(st)}
-                  >
-                    {st}
-                  </button>
-                ))}
-              </div>
-              {stackCode && <pre className="code-block">{stackCode}</pre>}
+              {experienceMode === 'beginner' && !showCodeInBeginner ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ minHeight: 32, padding: '4px 10px', fontSize: '0.8rem' }}
+                  onClick={() => setShowCodeInBeginner(true)}
+                >
+                  Show developer code snippet
+                </button>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                    {STACK_OPTIONS.map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        className={`btn ${selectedStack === st ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{ minHeight: 30, padding: '3px 10px', fontSize: '0.78rem' }}
+                        onClick={() => setSelectedStack(st)}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                  {stackCode && <pre className="code-block">{stackCode}</pre>}
+                </>
+              )}
             </div>
           )}
         </div>

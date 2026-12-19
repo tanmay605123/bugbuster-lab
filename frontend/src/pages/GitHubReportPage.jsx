@@ -18,6 +18,7 @@ import GitHubEnhancerPanel from '../components/GitHubEnhancerPanel.jsx';
 import GitHubDeepFixPanel from '../components/GitHubDeepFixPanel.jsx';
 import RoadmapTab from '../components/RoadmapTab.jsx';
 import PortfolioModal from '../components/PortfolioModal.jsx';
+import ExperienceModeToggle from '../components/ExperienceModeToggle.jsx';
 import RecruitersEyeTab from '../components/recruiter/RecruitersEyeTab.jsx';
 import SecurityTab from '../components/security/SecurityTab.jsx';
 import { apiRequest } from '../utils/api.js';
@@ -456,6 +457,7 @@ export default function GitHubReportPage() {
         </div>
 
         <div className="header-actions no-print">
+          <ExperienceModeToggle />
           <Link to={`/scan/github/${encodeURIComponent(report.username)}`} className="btn btn-secondary">
             Re-scan
           </Link>
