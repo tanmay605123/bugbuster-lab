@@ -507,6 +507,27 @@ export default function LandingPage() {
         <Faq />
       </section>
 
+      {/* Specialized SEO Tools & Engineering Guides */}
+      <section className="section" aria-labelledby="seo-directory-heading">
+        <div className="glass-card" style={{ padding: '24px 22px' }}>
+          <h2 id="seo-directory-heading" style={{ margin: '0 0 6px', fontSize: '1.35rem' }}>
+            Dedicated Auditors &amp; Developer Guides
+          </h2>
+          <p style={{ margin: '0 0 14px', color: 'var(--text-slate)', fontSize: '0.94rem' }}>
+            Jump straight to a focused scanner or read our practical guides on Core Web Vitals, WCAG 2.2, security headers, and GitHub portfolios.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Link to="/website-speed-test" className="btn btn-secondary" style={{ minHeight: 40, fontSize: '0.85rem' }}>Website Speed Test</Link>
+            <Link to="/seo-checker" className="btn btn-secondary" style={{ minHeight: 40, fontSize: '0.85rem' }}>SEO Checker</Link>
+            <Link to="/accessibility-checker-wcag" className="btn btn-secondary" style={{ minHeight: 40, fontSize: '0.85rem' }}>WCAG 2.2 Accessibility</Link>
+            <Link to="/website-security-scanner" className="btn btn-secondary" style={{ minHeight: 40, fontSize: '0.85rem' }}>Security Scanner</Link>
+            <Link to="/github-profile-analyzer" className="btn btn-secondary" style={{ minHeight: 40, fontSize: '0.85rem' }}>GitHub Profile Analyzer</Link>
+            <Link to="/broken-link-checker" className="btn btn-secondary" style={{ minHeight: 40, fontSize: '0.85rem' }}>Broken Link Checker</Link>
+            <Link to="/blog" className="btn btn-primary" style={{ minHeight: 40, fontSize: '0.85rem' }}>Read All 5 Guides →</Link>
+          </div>
+        </div>
+      </section>
+
       {/* Closing Banner */}
       <section className="section" aria-labelledby="closing-heading">
         <div className="closing-banner">

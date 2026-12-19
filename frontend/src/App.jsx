@@ -31,6 +31,9 @@ const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage.jsx'));
 const ComparePage = lazy(() => import('./pages/ComparePage.jsx'));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage.jsx'));
 const ApiDocsPage = lazy(() => import('./pages/ApiDocsPage.jsx'));
+const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage.jsx'));
+const BlogIndexPage = lazy(() => import('./pages/BlogIndexPage.jsx'));
+const BlogArticlePage = lazy(() => import('./pages/BlogArticlePage.jsx'));
 const AccountRecoveryPage = lazy(() => import('./pages/AccountRecoveryPage.jsx'));
 const LegalPage = lazy(() => import('./pages/LegalPage.jsx'));
 const PricingPage = lazy(() => import('./pages/PricingPage.jsx'));
@@ -172,6 +175,14 @@ function AppRoutes() {
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/docs" element={<ApiDocsPage />} />
           <Route path="/docs/api" element={<ApiDocsPage />} />
+          <Route path="/website-speed-test" element={<ToolLandingPage toolSlug="website-speed-test" />} />
+          <Route path="/seo-checker" element={<ToolLandingPage toolSlug="seo-checker" />} />
+          <Route path="/accessibility-checker-wcag" element={<ToolLandingPage toolSlug="accessibility-checker-wcag" />} />
+          <Route path="/website-security-scanner" element={<ToolLandingPage toolSlug="website-security-scanner" />} />
+          <Route path="/github-profile-analyzer" element={<ToolLandingPage toolSlug="github-profile-analyzer" />} />
+          <Route path="/broken-link-checker" element={<ToolLandingPage toolSlug="broken-link-checker" />} />
+          <Route path="/blog" element={<BlogIndexPage />} />
+          <Route path="/blog/:slug" element={<BlogArticlePage />} />
           <Route path="/forgot-password" element={<AccountRecoveryPage mode="forgot" />} />
           <Route path="/reset-password" element={<AccountRecoveryPage mode="reset" />} />
           <Route path="/verify-email" element={<AccountRecoveryPage mode="verify" />} />

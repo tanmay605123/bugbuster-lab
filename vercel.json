@@ -51,6 +51,14 @@
       "continue": true
     },
     {
+      "src": "^/(website-speed-test|seo-checker|accessibility-checker-wcag|website-security-scanner|github-profile-analyzer|broken-link-checker|blog|docs)/?$",
+      "dest": "/$1/index.html"
+    },
+    {
+      "src": "^/blog/([a-z0-9-]+)/?$",
+      "dest": "/blog/$1/index.html"
+    },
+    {
       "handle": "filesystem"
     },
     {
