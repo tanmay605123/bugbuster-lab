@@ -5,6 +5,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { I18nProvider } from './context/I18nContext.jsx';
+import { ScanExperienceProvider } from './context/ScanExperienceContext.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import AnimatedBackground from './components/AnimatedBackground.jsx';
 import Navbar from './components/Navbar.jsx';
@@ -12,6 +13,7 @@ import MobileHeader from './components/MobileHeader.jsx';
 import OfflineBanner from './components/OfflineBanner.jsx';
 import BottomTabBar from './components/BottomTabBar.jsx';
 import Footer from './components/Footer.jsx';
+import BugBusterChat from './components/BugBusterChat.jsx';
 import AppUpdateModal from './components/AppUpdateModal.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import { isNativeApp } from './utils/native.js';
@@ -29,6 +31,9 @@ const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage.jsx'));
 const ComparePage = lazy(() => import('./pages/ComparePage.jsx'));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage.jsx'));
 const ApiDocsPage = lazy(() => import('./pages/ApiDocsPage.jsx'));
+const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage.jsx'));
+const BlogIndexPage = lazy(() => import('./pages/BlogIndexPage.jsx'));
+const BlogArticlePage = lazy(() => import('./pages/BlogArticlePage.jsx'));
 const AccountRecoveryPage = lazy(() => import('./pages/AccountRecoveryPage.jsx'));
 const LegalPage = lazy(() => import('./pages/LegalPage.jsx'));
 const PricingPage = lazy(() => import('./pages/PricingPage.jsx'));
@@ -168,7 +173,16 @@ function AppRoutes() {
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/compare" element={<ComparePage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/docs" element={<ApiDocsPage />} />
           <Route path="/docs/api" element={<ApiDocsPage />} />
+          <Route path="/website-speed-test" element={<ToolLandingPage toolSlug="website-speed-test" />} />
+          <Route path="/seo-checker" element={<ToolLandingPage toolSlug="seo-checker" />} />
+          <Route path="/accessibility-checker-wcag" element={<ToolLandingPage toolSlug="accessibility-checker-wcag" />} />
+          <Route path="/website-security-scanner" element={<ToolLandingPage toolSlug="website-security-scanner" />} />
+          <Route path="/github-profile-analyzer" element={<ToolLandingPage toolSlug="github-profile-analyzer" />} />
+          <Route path="/broken-link-checker" element={<ToolLandingPage toolSlug="broken-link-checker" />} />
+          <Route path="/blog" element={<BlogIndexPage />} />
+          <Route path="/blog/:slug" element={<BlogArticlePage />} />
           <Route path="/forgot-password" element={<AccountRecoveryPage mode="forgot" />} />
           <Route path="/reset-password" element={<AccountRecoveryPage mode="reset" />} />
           <Route path="/verify-email" element={<AccountRecoveryPage mode="verify" />} />
@@ -193,29 +207,32 @@ function AppRoutes() {
 export default function App() {
   return (
     <I18nProvider>
-      <ThemeProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <MobileRuntimeBridge>
-              <a href="#main-content" className="skip-link">
-                Skip to main content
-              </a>
-              <AnimatedBackground />
-              <Navbar />
-              <MobileHeader />
-              <OfflineBanner />
-              <main id="main-content" className="main-content" tabIndex={-1}>
-                <ErrorBoundary>
-                  <AppRoutes />
-                </ErrorBoundary>
-              </main>
-              <Footer />
-              <BottomTabBar />
-              <AppUpdateModal />
-            </MobileRuntimeBridge>
-          </BrowserRouter>
-        </AuthProvider>
-      </ThemeProvider>
+      <ScanExperienceProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <MobileRuntimeBridge>
+                <a href="#main-content" className="skip-link">
+                  Skip to main content
+                </a>
+                <AnimatedBackground />
+                <Navbar />
+                <MobileHeader />
+                <OfflineBanner />
+                <main id="main-content" className="main-content" tabIndex={-1}>
+                  <ErrorBoundary>
+                    <AppRoutes />
+                  </ErrorBoundary>
+                </main>
+                <Footer />
+                <BottomTabBar />
+                <BugBusterChat />
+                <AppUpdateModal />
+              </MobileRuntimeBridge>
+            </BrowserRouter>
+          </AuthProvider>
+        </ThemeProvider>
+      </ScanExperienceProvider>
     </I18nProvider>
   );
 }

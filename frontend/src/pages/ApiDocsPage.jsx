@@ -77,9 +77,9 @@ export default function ApiDocsPage() {
   return (
     <div className="container section" style={{ maxWidth: 920 }}>
       <PageHead
-        title="Developer API, CLI & GitHub Action — BugBuster Lab"
-        description="Automate website and GitHub audits using the BugBuster REST API v1, CLI, and GitHub Action."
-        path="/docs/api"
+        title="Developer API, CLI & Rate Limits — BugBuster Lab"
+        description="Free public API documentation, rate limits, CLI, and GitHub Actions CI gate for BugBuster Lab."
+        path="/docs"
       />
 
       <div style={{ marginBottom: 24 }}>
@@ -144,6 +144,21 @@ export default function ApiDocsPage() {
 
       {/* REST API Docs */}
       <section className="card" style={{ padding: 22, marginBottom: 20 }}>
+        <h2 style={{ margin: '0 0 12px', fontSize: '1.2rem' }}>Public API Rate Limits</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, marginBottom: 18 }}>
+          <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-subtle)' }}>
+            <div style={{ fontWeight: 700 }}>Website &amp; GitHub Scans</div>
+            <div className="muted" style={{ fontSize: '0.84rem' }}>45 requests / 15 min / IP</div>
+          </div>
+          <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-subtle)' }}>
+            <div style={{ fontWeight: 700 }}>BugBuster AI Chat (<code>/api/chat</code>)</div>
+            <div className="muted" style={{ fontSize: '0.84rem' }}>20 requests / 1 min / IP</div>
+          </div>
+          <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-subtle)' }}>
+            <div style={{ fontWeight: 700 }}>General REST API (<code>/api/v1/*</code>)</div>
+            <div className="muted" style={{ fontSize: '0.84rem' }}>120 requests / 15 min / IP</div>
+          </div>
+        </div>
         <h2 style={{ margin: '0 0 12px', fontSize: '1.2rem' }}>REST Endpoints</h2>
         <div style={{ display: 'grid', gap: 14 }}>
           <div>

@@ -55,6 +55,26 @@ export default function RoadmapTab({
     [report, selectedRole, seniority, savedTasks]
   );
 
+  const resumeSummary = useMemo(() => {
+    const langs = (report.languageBreakdown || []).slice(0, 4).map((l) => l.language).filter(Boolean);
+    const langText = langs.length ? langs.join(', ') : 'modern software stacks';
+    const topRepos = (report.repos || [])
+      .filter((r) => !r.fork)
+      .slice(0, 3)
+      .map((r) => `${r.name}${r.description ? ` (${r.description})` : ''}`);
+    const totalRepos = report.stats?.totalRepos ?? (report.repos?.length || 0);
+    const totalStars = report.stats?.totalStars ?? 0;
+    const linkedinAbout = `${seniority} ${selectedRole} developer building open-source tools in ${langText}. Maintained ${totalRepos} public repositories with ${totalStars} community stars (BugBuster GitHub Score: ${report.overallScore}/100). Key projects: ${topRepos.join('; ') || `@${report.username} repositories`}.`;
+    const bullets = [
+      `• Built and maintained ${totalRepos} public repositories across ${langText}, earning ${totalStars} GitHub stars and achieving a verified ${report.overallScore}/100 GitHub Doctor score.`,
+      topRepos[0]
+        ? `• Engineered ${topRepos[0]} with documented setup and versioned source control; improved reliability/adoption by [ADD METRIC % OR USERS].`
+        : `• Delivered end-to-end ${selectedRole} applications with structured documentation and automated checks; impacted [ADD METRIC].`,
+      `• Applied automated dependency auditing, secret hygiene, and repository documentation best practices for ${selectedRole} engineering readiness.`,
+    ].join('\n');
+    return { linkedinAbout, bullets };
+  }, [report, selectedRole, seniority]);
+
   const toggleTask = async (task) => {
     hapticTap('light');
     const nextVal = !task.completed;
@@ -291,6 +311,57 @@ export default function RoadmapTab({
               )}
             </article>
           ))}
+        </div>
+      </section>
+
+      {/* Resume & LinkedIn Summary (CV Ready) */}
+      <section className="card" style={{ padding: 20 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+          <div>
+            <h3 style={{ margin: '0 0 2px', fontSize: '1.12rem' }}>Resume &amp; LinkedIn Summary (Verified Data Only)</h3>
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-slate)' }}>
+              Grounded strictly in your inspected GitHub profile and repositories. Replace <code>[ADD METRIC]</code> with real numbers before sending.
+            </p>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ minHeight: 40 }}
+              onClick={async () => {
+                hapticTap('light');
+                await copyTextNative(resumeSummary.linkedinAbout);
+                setDigestMsg('LinkedIn About summary copied to clipboard.');
+              }}
+            >
+              Copy LinkedIn About
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ minHeight: 40 }}
+              onClick={async () => {
+                hapticTap('light');
+                await copyTextNative(resumeSummary.bullets);
+                setDigestMsg('CV resume bullets copied to clipboard.');
+              }}
+            >
+              Copy CV Bullets
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+          <div style={{ padding: 14, borderRadius: 12, background: 'var(--bg-subtle)' }}>
+            <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 6 }}>LinkedIn &ldquo;About&rdquo; Draft</div>
+            <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.55 }}>{resumeSummary.linkedinAbout}</p>
+          </div>
+          <div style={{ padding: 14, borderRadius: 12, background: 'var(--bg-subtle)' }}>
+            <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 6 }}>CV / Resume Project Bullets</div>
+            <pre style={{ margin: 0, fontSize: '0.82rem', whiteSpace: 'pre-wrap', fontFamily: 'inherit', lineHeight: 1.55 }}>
+              {resumeSummary.bullets}
+            </pre>
+          </div>
         </div>
       </section>
 

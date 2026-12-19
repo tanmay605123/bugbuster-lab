@@ -18,10 +18,12 @@ import GitHubEnhancerPanel from '../components/GitHubEnhancerPanel.jsx';
 import GitHubDeepFixPanel from '../components/GitHubDeepFixPanel.jsx';
 import RoadmapTab from '../components/RoadmapTab.jsx';
 import PortfolioModal from '../components/PortfolioModal.jsx';
+import ExperienceModeToggle from '../components/ExperienceModeToggle.jsx';
 import RecruitersEyeTab from '../components/recruiter/RecruitersEyeTab.jsx';
 import SecurityTab from '../components/security/SecurityTab.jsx';
 import { apiRequest } from '../utils/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useScanExperience } from '../context/ScanExperienceContext.jsx';
 import { copyTextNative, hapticTap, shareContentNative } from '../utils/native.js';
 import { getCachedReportByToken, saveScanToHistory } from '../utils/secureStorage.js';
 import {
@@ -154,6 +156,7 @@ export default function GitHubReportPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isOnline } = useAuth();
+  const { experienceMode, setExperienceMode, setActiveReportContext } = useScanExperience();
 
   const [report, setReport] = useState(() => {
     if (location.state?.report) return location.state.report;
@@ -189,6 +192,7 @@ export default function GitHubReportPage() {
   useEffect(() => {
     if (report) {
       saveScanToHistory(report);
+      setActiveReportContext(report);
       return;
     }
     let cancelled = false;
@@ -338,7 +342,7 @@ export default function GitHubReportPage() {
 
   const sub = report.subScores || {};
   const badgeUrl = `${window.location.origin}/badge/github/${encodeURIComponent(report.username)}.svg`;
-  const badgeMarkdown = `[![GitHub Score](${badgeUrl})](${window.location.origin}/report/github/${report.shareToken})`;
+  const badgeMarkdown = `[![Scored ${report.overallScore} on BugBuster Lab](${badgeUrl})](https://bugbuster-lab.vercel.app/report/github/${report.shareToken})`;
   const shareCardUrl = `${window.location.origin}/api/badge/github/${encodeURIComponent(report.username)}/card.svg`;
 
   const toggleBadgeOptIn = async () => {
@@ -453,6 +457,7 @@ export default function GitHubReportPage() {
         </div>
 
         <div className="header-actions no-print">
+          <ExperienceModeToggle />
           <Link to={`/scan/github/${encodeURIComponent(report.username)}`} className="btn btn-secondary">
             Re-scan
           </Link>

@@ -7,9 +7,11 @@ import IssueRow from '../components/IssueRow.jsx';
 import FrontendCodePanel from '../components/FrontendCodePanel.jsx';
 import WebsiteEnhancementsPanel from '../components/WebsiteEnhancementsPanel.jsx';
 import PageHead from '../components/PageHead.jsx';
+import ExperienceModeToggle from '../components/ExperienceModeToggle.jsx';
 import { apiRequest } from '../utils/api.js';
 import { exportReportPdf } from '../utils/pdfExport.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useScanExperience } from '../context/ScanExperienceContext.jsx';
 import { hapticTap, shareContentNative } from '../utils/native.js';
 import { getCachedReportByToken, saveScanToHistory } from '../utils/secureStorage.js';
 
@@ -64,6 +66,7 @@ export default function ReportPage() {
   const { token } = useParams();
   const location = useLocation();
   const { isOnline } = useAuth();
+  const { setActiveReportContext } = useScanExperience();
 
   const [report, setReport] = useState(() => {
     if (location.state?.report) return location.state.report;
@@ -84,7 +87,8 @@ export default function ReportPage() {
   useEffect(() => {
     if (report) {
       saveScanToHistory(report);
-      return;
+      setActiveReportContext(report);
+      return () => setActiveReportContext(null);
     }
     if (!isOnline) {
       setLoading(false);
@@ -202,6 +206,7 @@ export default function ReportPage() {
         </div>
 
         <div className="header-actions no-print">
+          <ExperienceModeToggle />
           <button type="button" className="btn btn-secondary" onClick={handleShare}>
             {copied ? 'Link copied!' : 'Share link'}
           </button>

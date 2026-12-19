@@ -2,7 +2,59 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://bugbuster-lab.vercel.app/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/website-speed-test</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/seo-checker</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/accessibility-checker-wcag</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/website-security-scanner</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/github-profile-analyzer</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/broken-link-checker</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/blog</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/blog/how-to-fix-lcp</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/blog/what-is-wcag-2-2</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/blog/github-profile-recruiter-ready</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/blog/website-security-headers-explained</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/blog/improve-seo-score-for-free</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
+  <url>
+    <loc>https://bugbuster-lab.vercel.app/docs</loc>
+    <lastmod>2026-12-18</lastmod>
   </url>
   <url>
     <loc>https://bugbuster-lab.vercel.app/compare</loc>
@@ -10,10 +62,6 @@
   </url>
   <url>
     <loc>https://bugbuster-lab.vercel.app/leaderboard</loc>
-    <lastmod>2026-12-17</lastmod>
-  </url>
-  <url>
-    <loc>https://bugbuster-lab.vercel.app/docs/api</loc>
     <lastmod>2026-12-17</lastmod>
   </url>
   <url>
@@ -26,14 +74,6 @@
   </url>
   <url>
     <loc>https://bugbuster-lab.vercel.app/pricing</loc>
-    <lastmod>2026-12-15</lastmod>
-  </url>
-  <url>
-    <loc>https://bugbuster-lab.vercel.app/login</loc>
-    <lastmod>2026-12-15</lastmod>
-  </url>
-  <url>
-    <loc>https://bugbuster-lab.vercel.app/signup</loc>
     <lastmod>2026-12-15</lastmod>
   </url>
 </urlset>

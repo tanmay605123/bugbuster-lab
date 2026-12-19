@@ -28,8 +28,15 @@ export default function Footer() {
 
         <div className="footer-links">
           <a href="/#tools">Tools</a>
+          <Link to="/website-speed-test">Speed Test</Link>
+          <Link to="/seo-checker">SEO Checker</Link>
+          <Link to="/accessibility-checker-wcag">WCAG 2.2</Link>
+          <Link to="/website-security-scanner">Security Scan</Link>
+          <Link to="/github-profile-analyzer">GitHub Analyzer</Link>
+          <Link to="/broken-link-checker">Broken Links</Link>
+          <Link to="/blog">Blog</Link>
           <Link to="/compare">Compare</Link>
-          <Link to="/docs/api">API &amp; CLI</Link>
+          <Link to="/docs">API &amp; Docs</Link>
           <Link to="/pricing">Pricing</Link>
           <Link to="/privacy">Privacy</Link>
           <Link to="/terms">Terms</Link>

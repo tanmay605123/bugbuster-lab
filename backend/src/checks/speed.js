@@ -343,6 +343,32 @@ export async function runSpeedCheck(snapshot) {
       ? `TTFB ${ttfbMs} ms · ${blockingHeadScripts.length} blocking head script(s) · ${totalAssetsInHtml} assets referenced.`
       : `Fast ${ttfbMs} ms TTFB · ${formatBytes(htmlBytes)} HTML · ${totalAssetsInHtml} assets referenced.`;
 
+  // Carbon footprint estimate (Sustainable Web Design v4 approximation)
+  const measuredTotalBytes =
+    (weightBreakdown.htmlBytes || 0) +
+    (weightBreakdown.jsBytes || 0) +
+    (weightBreakdown.cssBytes || 0) +
+    (weightBreakdown.imageBytes || 0) +
+    (weightBreakdown.fontBytes || 0);
+  const transferGb = Math.max(measuredTotalBytes, htmlBytes || 1024) / (1024 * 1024 * 1024);
+  const rawGramsCo2 = transferGb * 0.81 * 442;
+  const serverLower = String(snapshot.headers?.server || snapshot.headers?.['x-powered-by'] || '').toLowerCase();
+  const greenHosted = /cloudflare|vercel|netlify|fastly/.test(serverLower) || Boolean(snapshot.headers?.['cf-ray']);
+  const gramsCo2PerView = Number((greenHosted ? rawGramsCo2 * 0.82 : rawGramsCo2).toFixed(3));
+  const carbonGrade =
+    gramsCo2PerView <= 0.12
+      ? 'A+'
+      : gramsCo2PerView <= 0.25
+        ? 'A'
+        : gramsCo2PerView <= 0.5
+          ? 'B'
+          : gramsCo2PerView <= 1.0
+            ? 'C'
+            : gramsCo2PerView <= 1.8
+              ? 'D'
+              : 'F';
+  const carbonScore = Math.max(18, Math.min(100, Math.round(100 - gramsCo2PerView * 35)));
+
   return {
     category: 'performance',
     label: 'Performance',
@@ -362,6 +388,13 @@ export async function runSpeedCheck(snapshot) {
       http3Advertised,
       hasFontPreconnect,
       weightBreakdown,
+      carbonFootprint: {
+        gramsCo2PerView,
+        carbonGrade,
+        carbonScore,
+        greenHosted,
+        measuredBytes: measuredTotalBytes,
+      },
       coreWebVitals: {
         mobile: psiMobile,
         desktop: psiDesktop,

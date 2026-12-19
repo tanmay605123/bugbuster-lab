@@ -10,6 +10,7 @@ import appVersionRoutes from './routes/appVersion.js';
 import scanRoutes from './routes/scan.js';
 import sitesRoutes from './routes/sites.js';
 import geminiRoutes from './routes/gemini.js';
+import chatRoutes from './routes/chat.js';
 import githubRoutes from './routes/github.js';
 import badgeRoutes from './routes/badges.js';
 import leaderboardsRoutes from './routes/leaderboards.js';
@@ -157,6 +158,7 @@ app.use('/api/app', appVersionRoutes);
 
 app.use('/api/sites', sitesRoutes);
 app.use('/api/frontend-code', scanLimiter, geminiRoutes);
+app.use('/api/chat', chatRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Endpoint not found.' });
