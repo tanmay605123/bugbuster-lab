@@ -1,8 +1,10 @@
 # BugBuster Lab — Website Tester & GitHub Doctor
 
-**BugBuster Lab** is a 2-in-1 real-time engineering audit platform featuring:
-1. **Website Tester**: Live Speed / Core Web Vitals (PageSpeed Insights), SEO (same-domain crawl, heading map, readability, keywords), Security (TLS, HSTS/CSP/COOP/COEP/CORP, passive exposed-file probe, cookies, SRI, DNS/SPF/DMARC/CAA/DNSSEC), WCAG 2.2 Accessibility, Tech Stack detection, Social Share Simulator, Fix Pack generator, and Gemini Frontend Code Assistant.
-2. **GitHub Doctor**: Real-time GitHub profile & repository diagnostics (ETag-cached REST/GraphQL), README quality scorer, secret-leak scanner (masked fragments only), OSV.dev dependency CVE scanner, 6-pillar Radar score, 90-day contribution heatmap, **AI Enhancer Studio** (Anthropic Claude + smart templates), **GitHub OAuth Deep Scan** (PKCE + encrypted tokens), and **one-click Pull Request fixes** on new branches.
+**BugBuster Lab** is a 2-in-1 real-time engineering audit platform (`"Scan, explain, fix"`) featuring:
+1. **Website Tester**: Live Speed / Core Web Vitals (PageSpeed Insights + plain-English Beginner Mode & Expert Mode), Digital Carbon Footprint score, SEO (25-page same-domain crawl, heading map, readability, keywords), Passive Security (TLS, HSTS/CSP/COOP/COEP/CORP, exposed-file probe, cookies, SRI, DNS/SPF/DMARC/CAA/DNSSEC), WCAG 2.2 Accessibility, Responsive Viewport audit (`360px / 768px / 1280px`), Tech Stack detection, Social Share Simulator, Fix Pack generator, and BugBuster AI Chatbot.
+2. **GitHub Doctor**: Real-time GitHub profile & repository diagnostics (ETag-cached REST/GraphQL), README quality scorer, secret-leak scanner (masked fragments only), OSV.dev dependency CVE scanner, 6-pillar Radar score, 90-day contribution heatmap, Recruiter's Eye 30-second simulation, Instant LinkedIn/CV Resume Summary, **AI Enhancer Studio**, **GitHub OAuth Deep Scan** (PKCE + encrypted tokens), and **one-click Pull Request fixes** on new branches.
+3. **BugBuster AI Assistant (`/api/chat`)**: Context-aware streaming Gemini assistant supporting English & Hindi, Beginner & Expert explanations, copyable code snippets, and IP rate-limiting (`20 req/min`).
+4. **SEO & Developer Growth Pages**: Build-time prerendered landing pages (`/website-speed-test`, `/seo-checker`, `/accessibility-checker-wcag`, `/website-security-scanner`, `/github-profile-analyzer`, `/broken-link-checker`), `/blog` (5 technical playbooks), `/docs` (public API & rate limits), JSON-LD schemas, and `sitemap.xml`.
 
 ---
 
